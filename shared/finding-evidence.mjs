@@ -8,6 +8,8 @@
 // casualties. (Production 21 Nov 2026: headline-only findings produced six
 // city-level duplicates, one of them a misdated 19 Nov embassy report.)
 
+import { statesDeaths, statesInjuries } from './stated-toll.mjs';
+
 export function isHeadlineOnlyFinding(finding, candidates) {
   const indexes = Array.isArray(finding?.sourceIndexes) ? finding.sourceIndexes : [];
   if (!indexes.length) return false;
@@ -54,24 +56,14 @@ export function summarizeInvalidFindings(reasons) {
 // replaceable (22 Nov 2026 stayed at 2 deaths while the official count reached
 // 14). A higher number is accepted only when a supporting article states it
 // next to the matching word; the model alone cannot raise a public death toll.
-const DEATHS = 'загин|загибл|жертв|вбит|помер|killed|dead|death|died';
-const INJURIES = 'поран|постражд|травм|injur|wounded|hurt';
-
-function statesCount(text, count, words) {
-  const number = String.raw`(?<![\d.,:])${count}(?![\d:]|[.,]\d)`;
-  const gap = String.raw`[^.!?\n]{0,60}`;
-  return new RegExp(`${number}${gap}(?:${words})`, 'iu').test(text)
-    || new RegExp(`(?:${words})${gap}${number}`, 'iu').test(text);
-}
-
 export function supportsHigherToll(current, next, texts) {
   const killed = Number(next.killed);
   const injured = Number(next.injured);
   if (next.killed === null || next.injured === null) return false;
   if (killed < current.killed || injured < current.injured) return false;
   if (killed === current.killed && injured === current.injured) return false;
-  return (killed === current.killed || texts.some((text) => statesCount(text, killed, DEATHS)))
-    && (injured === current.injured || texts.some((text) => statesCount(text, injured, INJURIES)));
+  return (killed === current.killed || texts.some((text) => statesDeaths(text, killed)))
+    && (injured === current.injured || texts.some((text) => statesInjuries(text, injured)));
 }
 
 const LOCAL_AREAS = [

@@ -28,6 +28,7 @@ import {
   applyHeadlineOnlyPolicy, consequenceReports, DROPPABLE_FINDING_REASONS, summarizeInvalidFindings,
   supportsHigherToll,
 } from '../shared/finding-evidence.mjs';
+import { applyStatedTollPolicy } from '../shared/stated-toll.mjs';
 
 interface Candidate {
   url: string;
@@ -1433,7 +1434,8 @@ async function extractFindings(
     );
   }
   return results.flatMap((result) =>
-    'finding' in result ? [applyHeadlineOnlyPolicy(result.finding, candidates)] : []);
+    'finding' in result
+      ? [applyStatedTollPolicy(applyHeadlineOnlyPolicy(result.finding, candidates), candidates)] : []);
 }
 
 /**

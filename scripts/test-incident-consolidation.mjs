@@ -12,6 +12,7 @@ import {
   consolidateIncidents, dayCasualties, incidentObjectKinds, matchingIncident, withoutRepeatedTolls,
 } from '../shared/incident-consolidation.mjs';
 import { consequenceReports, supportsHigherToll } from '../shared/finding-evidence.mjs';
+import { applyStatedTollPolicy, statesDeaths, statesInjuries, supportedToll } from '../shared/stated-toll.mjs';
 import { namesSensitiveLocation, publicIncidentSummary } from '../shared/location-safety.mjs';
 
 const ids = Array.from({ length: 200 }, (_, index) => `auto-incident-${index}`)[Symbol.iterator]();
@@ -79,6 +80,23 @@ assert.deepEqual(consolidateIncidents([
   oblast('2026-11-23', 'Buchanskyi raion', [0, 1], 'house damaged', ['q']),
 ]).map((i) => i.injured), [1, 1], 'small equal tolls may be a coincidence');
 
+// --- A later day keeps its own events (2 Dec 2026 must not land on 1 Dec).
+const nextDay = (toll, sources) => consolidateIncidents([
+  city('drone hit an infrastructure facility', ['roundup']),
+  row('2026-12-02', 'kyiv-city', 'Solomianskyi district', toll, 'infrastructure facility hit', sources),
+]).map((i) => i.date);
+assert.deepEqual(nextDay([3, 5], ['roundup']), ['2026-12-01', '2026-12-02'], 'a toll the earlier day does not have is a new event');
+assert.deepEqual(nextDay(null, ['roundup', 'own-day']), ['2026-12-01', '2026-12-02'], 'a source of its own day is a new event');
+assert.deepEqual(nextDay(null, ['roundup']), ['2026-12-01'], 'only the old report, so the old event');
+
+// --- A regional total is not the toll of one raion (27 Sep 2026).
+const total = consolidateIncidents([
+  oblast('2026-09-27', 'Brovarskyi raion', null, 'warehouses on fire', ['koda-total']),
+  oblast('2026-09-27', 'Buchanskyi raion', [2, 3], 'house hit', ['koda-bucha']),
+  oblast('2026-09-27', 'Kyiv Oblast', [3, 8], 'warehouses and houses damaged', ['koda-total']),
+]);
+assert.equal(total.reduce((sum, i) => sum + i.killed, 0), 2);
+
 // --- Day and attack tolls.
 assert.deepEqual(dayCasualties({ killed: 2, injured: 4 }, dymer), { killed: 11, injured: 7 }, 'a stale attack toll is raised');
 assert.deepEqual(dayCasualties({ killed: 14, injured: 40 }, dymer), { killed: 14, injured: 40 });
@@ -94,6 +112,25 @@ assert.ok(!supportsHigherToll(now, { killed: 15, injured: 40 }, [text]), 'the mo
 assert.ok(!supportsHigherToll(now, { killed: 14, injured: 3 }, [text]), 'neither number may fall');
 assert.ok(!supportsHigherToll(now, { killed: null, injured: null }, [text]));
 assert.ok(!supportsHigherToll(now, { killed: 14, injured: 4 }, ['О 14:30 загинули люди']), 'a clock time is not a toll');
+
+// --- A death count must be written in the source.
+assert.ok(statesDeaths('Унаслідок удару загинули троє людей, ще четверо постраждали.', 3));
+assert.ok(!statesDeaths('Унаслідок удару загинули троє людей, ще четверо постраждали.', 4), 'the injured are not the dead');
+assert.ok(!statesDeaths('У Київській області постраждали четверо людей.', 4));
+assert.ok(statesDeaths('Двадцять три людини були вбиті одним ударом.', 23));
+assert.ok(statesDeaths('Цей обстріл забрав життя 28 людей.', 28));
+assert.ok(statesDeaths('Унаслідок удару загинула 21-річна дівчина.', 1));
+assert.ok(!statesDeaths('Унаслідок удару загинула 21-річна дівчина.', 21), 'an age is not a toll');
+assert.ok(statesDeaths('Росіяни вбили жінку та чоловіка.', 2));
+assert.ok(!statesDeaths('За попередньою інформацією, загиблих немає, один дрон збито.', 1));
+assert.ok(statesInjuries('Кількість постраждалих зросла до 24.', 24));
+assert.deepEqual(supportedToll({ killed: 4, injured: 4 }, ['Четверо людей постраждали.']), { killed: 0, injured: 4 });
+assert.equal(supportedToll({ killed: 6, injured: 26 }, ['Удар по місту.']), null, 'unknown is not zero');
+const checked = applyStatedTollPolicy({
+  sourceIndexes: [0, 1], attackKilled: 2, attackInjured: 7, attackCasualtyStatus: 'reported',
+  incidentKilled: 1, incidentInjured: 0, incidentCasualtyStatus: 'reported',
+}, [{ title: 'Київ', text: 'Загинула жінка.' }, { title: '2 загиблих, 7 поранених', text: '', discoveryOnly: true }]);
+assert.deepEqual([checked.attackKilled, checked.attackCasualtyStatus, checked.incidentKilled], [null, 'unknown', 1]);
 
 assert.equal(consequenceReports([
   { title: '', text: 'У Дарницькому районі уламки впали на дорогу.' },
@@ -154,7 +191,11 @@ try {
   addAttack('auto-attack-20261122-kyiv-oblast', 2, 4);
   addAttack('auto-attack-20261123-kyiv-oblast', 14, 26);
   addAttack('auto-attack-20230118-kyiv-oblast', 14, 25);
+  addAttack('auto-attack-20250617-kyiv-city', 0, 0);
   addAttack('auto-attack-20250618-kyiv-city', 28, 142);
+  addAttack('auto-attack-20261010-kyiv-oblast', 4, 4);
+  addAttack('auto-attack-20261201-kyiv-city', 0, 0);
+  addIncident('auto-incident-20261010-kyiv-oblast-obukhivskyi-raion-35nn8stiw9ij6', '2026-10-10', 'kyiv-oblast', 'Obukhivskyi raion', 'houses damaged', [2, 0], ['https://k']);
   addIncident('auto-incident-20230118-kyiv-oblast-kyiv-oblast-0l6boydi98xq8', '2023-01-18', 'kyiv-oblast', 'Kyiv Oblast', 'helicopter crash', [1, 11], ['https://a']);
   addIncident('auto-incident-x1', '2026-11-22', 'kyiv-oblast', 'Vyshhorodskyi raion', 'residential building hit', [11, 7], ['https://up23']);
   addIncident('auto-incident-x2', '2026-11-23', 'kyiv-oblast', 'Vyshhorodskyi raion', 'strike on a residential building', [11, 7], ['https://up23']);
@@ -187,6 +228,16 @@ try {
   assert.deepEqual([alone.stats.killed, alone.stats.incidentCount], [0, 1], 'a one-day range still sees the previous day');
   assert.equal((await range('2023-01-17', '2023-01-19')).stats.killed, 0, 'the helicopter crash is not an attack');
   assert.equal((await range('2025-06-17', '2025-06-17')).stats.killed, 28);
+  assert.equal((await range('2025-06-18', '2025-06-18')).stats.attackCount, 0, 'one attack, one date');
+  const injuredOnly = await range('2026-10-10', '2026-10-10');
+  assert.deepEqual([injuredOnly.stats.killed, injuredOnly.stats.injured], [0, 4], 'injured people were counted as killed');
+  assert.deepEqual([injuredOnly.incidents[0].killed, injuredOnly.incidents[0].injured], [0, 2]);
+  const december = await range('2026-12-01', '2026-12-01');
+  assert.deepEqual([december.stats.killed, december.stats.injured], [5, 64]);
+  const archived = db.prepare("SELECT record_json FROM research_correction_archive WHERE external_id = 'auto-attack-20250618-kyiv-city'").get();
+  assert.equal(JSON.parse(archived.record_json).killed, 28, 'a removed row can be restored');
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM attack_sources x JOIN attacks a ON a.id = x.attack_id WHERE a.external_id = 'auto-attack-20261201-kyiv-city'").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE 'correction_0025%'").get().n, 0);
 
   // Two hourly scans describe one event with different words and keys.
   const research = await import(pathToFileURL(join(dir, 'worker/automated-research.mjs')));

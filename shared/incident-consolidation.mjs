@@ -115,11 +115,16 @@ function bestCluster(row, clusters) {
   return best;
 }
 
-/** The toll with the most deaths, then injuries. Tolls rise as rescue work goes on. */
-function absorb(cluster, row) {
+/**
+ * The toll with the most deaths, then injuries. Tolls rise as rescue work goes
+ * on. A city- or oblast-level row often carries the total of the whole region,
+ * so it sets a place's toll only when no other place is known that day.
+ */
+function absorb(cluster, row, placesToday = 1) {
   cluster.rows.push(row);
   for (const source of row.sources) cluster.sources.add(source);
   cluster.storeys ??= row.storeys;
+  if (row.broad && !cluster.broad && (placesToday > 1 || cluster.killed + cluster.injured > 0)) return;
   if (row.killed > cluster.killed || (row.killed === cluster.killed && row.injured > cluster.injured)) {
     cluster.killed = row.killed;
     cluster.injured = row.injured;
@@ -171,7 +176,7 @@ function clusterDay(incidents) {
     // A city- or oblast-level row usually repeats a district's incident.
     const match = bestCluster(row, local)
       ?? (row.broad ? bestCluster(row, clusters.filter((cluster) => !cluster.broad)) : null);
-    if (match) absorb(match, row); else clusters.push(newCluster(row));
+    if (match) absorb(match, row, clusters.filter((cluster) => !cluster.broad).length); else clusters.push(newCluster(row));
   }
 
   // Clusters grow sources as rows join, which can reveal a link that was not
@@ -191,9 +196,15 @@ function clusterDay(incidents) {
  * publication date. When a later row cites the same source for the same object
  * in the same area, it repeats the earlier day's incident (23 Nov 2026: all 19
  * oblast rows described the 22 Nov strikes).
+ *
+ * A row with a source of its own day, or with a toll the earlier day does not
+ * have, is a new event: 2 Dec 2026's three deaths must not land on 1 December
+ * because one roundup mentions both.
  */
-function sameEarlierEvent(later, earlier) {
+function sameEarlierEvent(later, earlier, earlierDaySources) {
   if (!intersects(later.sources, earlier.sources)) return false;
+  if ([...later.sources].some((source) => !earlierDaySources.has(source))) return false;
+  if (later.killed > earlier.killed || later.injured > earlier.injured) return false;
   if (later.area !== earlier.area && !later.broad) return false;
   if (later.storeys && earlier.storeys && later.storeys !== earlier.storeys) return false;
   return intersects(later.kinds, earlier.kinds)
@@ -239,9 +250,10 @@ function clusterScope(days) {
   const clustered = new Map();
   for (const date of [...days.keys()].sort(byText)) {
     const previous = previousDays(clustered, date);
+    const previousSources = new Set(previous.flatMap((cluster) => [...cluster.sources]));
     const own = [];
     for (const cluster of clusterDay(days.get(date))) {
-      const earlier = previous.find((candidate) => sameEarlierEvent(cluster, candidate));
+      const earlier = previous.find((candidate) => sameEarlierEvent(cluster, candidate, previousSources));
       if (earlier) cluster.rows.forEach((row) => absorb(earlier, row));
       else own.push(cluster);
     }

@@ -1,19 +1,78 @@
 # Data corrections
 
-Manual corrections to stored research, with evidence. Each is a migration that addresses rows by exact external id.
+Manual corrections to stored research, with evidence. Each is a migration that addresses rows by exact external id. Changed and removed rows are first copied to `research_correction_archive`, so any correction can be undone.
 
 ## 2026-12-23 — migration 0025
 
-| Rows | Problem | Correction | Evidence |
-| --- | --- | --- | --- |
-| 17, 18, 19 Jan 2023 | Brovary helicopter crash stored as three attacks (18, 14 and 14 deaths) | removed | the stored KODA sources and summaries describe a helicopter crash |
-| 18 Apr 2026, city | mass shooting in Kyiv stored as an attack | removed | https://en.wikipedia.org/wiki/2026_Kyiv_shooting |
-| 23–24 Jan 2024, city | 18 killed / 130 injured is the nationwide toll | toll unknown | https://www.radiosvoboda.org/a/news-zelenskyi-udar-rf-zahybli/32788898.html |
-| 18 and 20 Jun 2025, city | attack of 17 Jun stored on 18 Jun, and 23 of its deaths again on 20 Jun | moved to 17 Jun; 20 Jun removed | https://www.pravda.com.ua/news/2025/06/18/7517616/ |
-| 24 and 27 Oct 2025, city | attack of 26 Oct (3/31) repeated on two more days | removed | same KODA article as the 26 Oct row |
-| 4 and 5 Jul 2026, oblast | Vyshneve strike of the night of 6 Jul repeated | removed (curated 6 Jul record stays) | https://www.pravda.com.ua/eng/news/2026/07/06/8042582/ |
-| 19 and 20 Oct 2026, oblast | toll frozen at 1; the later toll booked on 20 Oct | 19 Oct: 3 killed; 20 Oct: unknown | https://www.pravda.com.ua/eng/news/2026/10/20/8058839/ |
-| 22 and 23 Nov 2026, oblast | toll frozen at 2 killed / 4 injured; 14 / 26 booked on 23 Nov | 22 Nov: 15 / 40; 23 Nov: unknown | 14 / 40: https://www.pravda.com.ua/news/2026/11/23/8064175/ ; 15th death in hospital: https://www.44.ua/news/4183597/perezila-22-godini-pid-zavalami-ale-pomerla-pisla-poratunku-tragedia-na-kiivsini |
-| 2 Dec 2026, city | toll frozen at 3 killed / 5 injured | 10 / 59 | https://www.pravda.com.ua/news/2026/12/04/8066022/ |
+Method: every stored day with deaths was compared with the text of its own sources. Where the sources had no toll, or an early one, the final toll was looked up; that page is attached to the attack as a source.
 
-For 22 November the 40 injured were published before one of them died in hospital, so killed plus injured counts that person twice.
+### Removed
+
+| Rows | Problem | Evidence |
+| --- | --- | --- |
+| 17, 18, 19 Jan 2023 | Brovary helicopter crash stored as three attacks | https://koda.gov.ua/operatyvna-informacziya-shhodo-tragediyi-shho-trapylasya-v-misti-brovary/ |
+| 4 Jun 2022, city | commemoration text about killed children, no attack on that date | https://koda.gov.ua/4-chervnya-v-ukrayini-vshanovuyut-pamyat-ditej-yaki-zagynuly-vnaslidok-rosijskoyi-agresiyi/ |
+| 17 Sep 2023, oblast | grenade accident in Hnidyn | https://www.pravda.com.ua/news/2023/09/18/7420327/ |
+| 18 Apr 2026, city | mass shooting | https://en.wikipedia.org/wiki/2026_Kyiv_shooting |
+| 11 Dec 2026, city | car explosion; the mayor said it was not an attack on the city | https://t.me/vitaliy_klitschko/8422 |
+| 25 and 27 Jun 2022, city | the 26 Jun strike again | https://koda.gov.ua/ukrayini-potribna-potuzhna-suchasna-protypovitryana-oborona-pro-cze-shhodenno-govorymo-z-partneramy-zvernennya-prezydenta-volodymyra-zelenskogo/ |
+| 9 Oct 2022, oblast | the 10 Oct strike again | https://koda.gov.ua/sytuacziya-v-kyyivskij-oblasti-10-zhovtnya-stanom-na-14-45/ |
+| 10 and 12 Aug 2024, oblast | the strike of the night of 11 Aug again | https://koda.gov.ua/nachalnyk-kyyivskoyi-ova-ruslan-kravchenko-pro-naslidky-nichnoyi-ataky-na-kyyivshhynu-12/ |
+| 18 and 20 Jun 2025, city | the 17 Jun attack again; its sources moved to 17 Jun | https://www.pravda.com.ua/news/2025/06/18/7517616/ |
+| 24 and 27 Oct 2025, city | the 26 Oct attack again | https://koda.gov.ua/tilky-za-odyn-czej-tyzhden-rosiyany-zastosuvaly-proty-ukrayiny-majzhe-1200-udarnyh-droniv-i-vzhe-50-raket-riznyh-typiv-zvernennya-prezydenta/ |
+| 27 and 28 Nov 2025, oblast | the 29 Nov attack again | https://koda.gov.ua/mykola-kalashnyk-naslidky-rosijskoyi-ataky-zafiksovani-v-pyaty-rajonah-kyyivskoyi-oblasti/ |
+| 26 Dec 2025, oblast | the 27 Dec attack again | https://koda.gov.ua/mykola-kalashnyk-naslidky-vorozhoyi-ataky-fiksuyutsya-u-shesty-rajonah-kyyivskoyi-oblasti/ |
+| 29 and 30 Jan 2026, oblast | the Bilohorodka strike of 28 Jan again | https://koda.gov.ua/mykola-kalashnyk-unaslidok-ataky-krayiny-terorysta-postrazhdala-bilogorodska-gromada/ |
+| 21 Feb 2026, oblast | the 22 Feb attack again | https://koda.gov.ua/naslidky-vorozhoyi-ataky-zafiksovano-u-pyaty-rajonah-kyyivshhyny-ye-zagyblyj-ta-postrazhdali/ |
+| 23 May 2026, city and oblast | the curated 24 May attack again | https://koda.gov.ua/vnaslidok-odniyeyi-z-najmasovanishyh-kombinovanyh-atak-za-ostannij-chas-na-kyyivshhyni-poshkodzheno-110-obyektiv/ |
+| 4 and 5 Jul 2026, oblast | the Vyshneve strike of 6 Jul again | https://www.pravda.com.ua/eng/news/2026/07/06/8042582/ |
+| four rows of 29 Sep 2026, oblast | the child killed in Vyshhorod on 30 Sep | https://www.pravda.com.ua/news/2026/09/30/8055698/ |
+| three rows of 27 Sep and three of 22 Nov 2026, oblast | Vyshneve and Dymer strikes stored under other raions | correct rows exist in Buchanskyi and Vyshhorodskyi raions |
+
+### Tolls corrected (killed / injured)
+
+| Date and area | Was | Now | Evidence |
+| --- | --- | --- | --- |
+| 17 Jun 2025, city | unknown | 28 / 142 | https://koda.gov.ua/prezydent-ushanuvav-pamyat-lyudej-yaki-zagynuly-vid-rosijskogo-obstrilu-kyyeva/ |
+| 27 Sep 2025, oblast | 0 / 19 shown | 0 / 30 | https://koda.gov.ua/mykola-kalashnyk-na-kyyivshhyni-tryvaye-likvidacziya-naslidkiv-vorozhoyi-masovanoyi-ataky/ |
+| 29 Nov 2025, oblast | unknown | 1 / 14 | https://koda.gov.ua/mykola-kalashnyk-naslidky-rosijskoyi-ataky-zafiksovani-v-pyaty-rajonah-kyyivskoyi-oblasti/ |
+| 27 Dec 2025, oblast | unknown | 1 / 7 | https://koda.gov.ua/mykola-kalashnyk-naslidky-vorozhoyi-ataky-fiksuyutsya-u-shesty-rajonah-kyyivskoyi-oblasti/ |
+| 25 Sep 2026, city | unknown | 7 / 59 | https://interfax.com.ua/news/general/1210215.html |
+| 27 Sep 2026, oblast | 1 / 3 | 3 / 8 | https://www.pravda.com.ua/news/2026/09/28/8055314/ |
+| 28 Sep 2026, city | 1 / 1 | 2 / 26 | https://interfax.com.ua/news/general/1211297.html |
+| 28 Sep 2026, oblast | 3 / 8 (27 Sep) | 0 / 2 | https://www.pravda.com.ua/news/2026/09/29/8055521/ |
+| 30 Sep 2026, city | unknown | 3 / 5 | 3 killed: https://www.pravda.com.ua/news/2026/09/30/8055735/ ; 5 injured: https://kyiv.tsn.ua/kyiv/rf-masovano-atakuvala-kyyiv-raketamy-ta-dronamy-spalakhnuly-pozezi-zrosla-kilkist-zahyblykh-motoroshni-foto-3178295.html |
+| 30 Sep 2026, oblast | 0 / 3 | 1 / 9 | Vyshhorod 1 / 3, Brovary 0 / 4, Obukhiv 0 / 1, Boryspil 0 / 1, from the stored sources |
+| 8 Oct 2026, oblast | 0 / 4 | 1 / 9 | https://koda.gov.ua/u-buchanskomu-rajoni-ryatuvalnyky-vyyavyly-tilo-zhinky-pid-chas-rozboru-zavaliv-skladskyh-prymishhen-pislya-vorozhoyi-ataky/ ; https://koda.gov.ua/vnaslidok-vorozhyh-atak-za-mynulu-dobu-v-pyaty-rajonah-kyyivshhyny-travmovano-devyatoh-lyudej/ |
+| 10 Oct 2026, oblast | 4 / 4 | 0 / 4 | four injured, copied into killed by the model: https://koda.gov.ua/vorog-prodovzhuye-atakuvaty-kyyivshhynu-udarnymy-dronamy-za-dobu-postrazhdaly-chetvero-lyudej/ |
+| 12 Oct 2026, city | 2 / 7 | 2 / 11 | https://zmina.info/news/u-kyyevi-vnaslidok-ataky-drona-zagynula-zhinka-shhe-11-lyudej-zaznaly-poranen/ |
+| 12 Oct 2026, oblast | 1 / 2 | 1 / 3 | https://koda.gov.ua/na-kyyivshhyni-za-dobu-odna-lyudyna-zagynula-shhe-troye-otrymaly-travmy-vnaslidok-vorozhyh-atak/ |
+| 13 Oct 2026, city | 1 / 4 | 3 / 25 | https://armyinform.com.ua/2026/10/14/balistyka-na-kyyiv-vorog-atakuvav-stolyczyu-hronika-obstriliv/ |
+| 14 Oct 2026, city | 2 / 20 | 2 / 11 | 5 / 36 for both nights (https://lb.ua/society/2026/10/14/773216_rosiya_znovu_atakuvala.html) minus the evening of 13 Oct |
+| 19 Oct 2026, oblast | 1 / 10 | 4 / 25 | Obukhiv district 3 / 6 (https://www.pravda.com.ua/news/2026/10/20/8058839/) and Irpin 1 / 19 (https://koda.gov.ua/v-irpeni-vnaslidok-vorozhoyi-ataky-postrazhdaly-17-lyudej-sered-nyh-8-ditej/) |
+| 20 Oct 2026, city | unknown | 1 / 21 | https://interfax.com.ua/news/general/1223541.html |
+| 20 Oct 2026, oblast | 3 / 4 | 3 / 12 | https://koda.gov.ua/troye-zagyblyh-i-12-postrazhdalyh-naslidky-vorozhoyi-ataky-na-kyyivshhyni/ |
+| 21 Oct 2026, city | unknown | 2 / 2 | https://suspilne.media/kyiv/1432729-rosia-atakuvala-kiiv-dronami-u-svatosinskomu-rajoni-zaginuli-dvoe-ludej/ |
+| 12 Nov 2026, city | unknown | 1 / 5 | https://www.slovoidilo.ua/2026/11/12/novyna/suspilstvo/vorozhyj-dron-vluchyv-devyatypoverxivku-kyyevi-spalaxnula-pozhezha-ye-poraneni |
+| 17 Nov 2026, city | unknown | 2 / 1 | https://www.pravda.com.ua/news/2026/11/17/8063228/ |
+| 19 Nov 2026, city | 1 / 1 | 1 / 5 | https://suspilne.media/kyiv/1455038-zaginula-ludina-e-travmovani-nadvecir-rosiani-znovu-atakuvali-kiiv/ |
+| 22 Nov 2026, oblast | 2 / 4 | 15 / 40 | 14 / 40: https://www.pravda.com.ua/news/2026/11/23/8064175/ ; 15th death in hospital: https://www.44.ua/news/4183597/perezila-22-godini-pid-zavalami-ale-pomerla-pisla-poratunku-tragedia-na-kiivsini |
+| 1 Dec 2026, city | unknown | 5 / 64 | https://my.ua/uk/news/cluster/2026-12-01-kilkist-postrazhdalikh-vid-ataki-rf-po-kiievu-zrosla-do-64-zaginuli-5-liudei-natspolitsiia |
+| 2 Dec 2026, city | 3 / 5 | 10 / 59 | https://www.pravda.com.ua/news/2026/12/04/8066022/ |
+| 4 Dec 2026, city | unknown | 2 / 12 | https://glavcom.ua/kyiv/news/ataka-na-kijiv-1160147.html |
+| 5 Dec 2026, city | 6 / 6 | 0 / 6 | the source says six injured: https://t.me/vitaliy_klitschko/8371 |
+| 10 Dec 2026, city | 4 / 4 | 0 / 4 | https://www.pravda.com.ua/news/2026/12/10/8067171/ |
+
+### Tolls set to unknown
+
+- 24 Jan 2024, city: 18 / 130 is the nationwide toll (https://www.radiosvoboda.org/a/news-zelenskyi-udar-rf-zahybli/32788898.html).
+- 29 Sep 2026, city: the two deaths belong to 28 or 30 Sep; the stored sources state no toll for 29 Sep.
+- 13 Oct, 23 Nov and 24 Nov 2026, oblast: the previous strike's victims.
+- 16 Oct 2026, oblast: two injured on the previous day were stored as 2 / 2.
+- 25 Nov 2026, city: the four injured are part of the seven stored for 26 Nov.
+
+### Known limits
+
+- 2 Dec 2026: sources disagree. Ukrainska Pravda and the Interior Ministry give 10 killed; the mayor's total of 14 for 2 and 3 December implies 9 (https://t.me/vitaliy_klitschko/8352).
+- 22 Nov 2026: the 40 injured were published before one of them died, so killed plus injured counts that person twice.
+- Historical searches of 2022–2025 ran with the text limit bug described in `docs/BACKFILL_PROCESS.md`; those years are incomplete.
