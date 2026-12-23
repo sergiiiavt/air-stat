@@ -2621,6 +2621,35 @@ function normalizeScopeFilter(value: string | null): Scope | 'both' {
   return 'kyiv-city';
 }
 
+/**
+ * Alerts per day with overlapping records of one scope counted once: the
+ * alert_count of the daily_stats view, for the requested dates only. The view
+ * aggregates the whole history before any filter (213,000 rows read for one
+ * day), so four parallel readers overloaded D1 in December 2026.
+ */
+const RANGE_ALERT_COUNTS_SQL = `
+  WITH raw_alerts AS (
+    SELECT local_date AS date, scope, julianday(started_at) AS start_jd,
+           julianday(COALESCE(ended_at, CURRENT_TIMESTAMP)) AS end_jd
+    FROM alert_events
+    WHERE alert_type = 'air_raid' AND scope IN (?1, ?2) AND local_date >= ?3 AND local_date <= ?4
+  ), ordered_alerts AS (
+    SELECT date, scope, start_jd, MAX(end_jd) OVER (
+      PARTITION BY date, scope ORDER BY start_jd, end_jd ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+    ) AS previous_end_jd
+    FROM raw_alerts
+  ), days AS (
+    SELECT date, scope, SUM(previous_end_jd IS NULL OR start_jd > previous_end_jd) AS alert_count
+    FROM ordered_alerts GROUP BY date, scope
+    UNION ALL
+    SELECT DISTINCT incident_date, scope, 0 FROM incidents
+    WHERE scope IN (?1, ?2) AND incident_date >= ?3 AND incident_date <= ?4
+  )
+  SELECT date, scope, SUM(alert_count) AS alert_count FROM days GROUP BY date, scope ORDER BY date`;
+
+/** Longer than any stored alert (3.05 days), so windows started earlier are found by index. */
+const ALERT_LOOKBACK_DAYS = 7;
+
 async function apiRange(env: Env, url: URL) {
   const scope = normalizeScopeFilter(url.searchParams.get('scope'));
   const from = url.searchParams.get('from');
@@ -2633,8 +2662,9 @@ async function apiRange(env: Env, url: URL) {
     );
   }
 
-  const scopeSql = scope === 'both' ? '' : ' AND scope = ?';
   const scopeBindings = scope === 'both' ? [] : [scope];
+  const alertScopes = scope === 'both' ? ['kyiv-city', 'kyiv-oblast'] : [scope, scope];
+  const alertsFrom = shiftDate(from, -ALERT_LOOKBACK_DAYS);
   const rangeStart = parseKyivTimestamp(`${from} 00:00:00`)!;
   const nextDate = new Date(`${to}T12:00:00Z`);
   nextDate.setUTCDate(nextDate.getUTCDate() + 1);
@@ -2642,19 +2672,10 @@ async function apiRange(env: Env, url: URL) {
   const now = new Date().toISOString();
 
   const [dayRows, incidentRows, attackRows, alertRows, observationRows] = await Promise.all([
-    env.DB.prepare(
-      `SELECT date, scope, alert_count, alert_seconds, incident_count, killed, injured
-       FROM daily_stats
-       WHERE date >= ? AND date <= ?${scopeSql}
-       ORDER BY date ASC`,
-    ).bind(from, to, ...scopeBindings).all<{
+    env.DB.prepare(RANGE_ALERT_COUNTS_SQL).bind(...alertScopes, from, to).all<{
       date: string;
       scope: Scope;
       alert_count: number;
-      alert_seconds: number;
-      incident_count: number;
-      killed: number;
-      injured: number;
     }>(),
     env.DB.prepare(
       `SELECT
@@ -2742,11 +2763,11 @@ async function apiRange(env: Env, url: URL) {
       `SELECT id, scope, local_date, started_at, ended_at, alert_type, threat_types_json, source_key, alert_level
        FROM alert_events
        WHERE alert_type = 'air_raid'
+         AND scope IN (?, ?) AND local_date >= ? AND local_date <= ?
          AND started_at < ?
          AND (ended_at IS NULL OR ended_at > ?)
-         ${scope === 'both' ? '' : 'AND scope = ?'}
        ORDER BY started_at ASC`,
-    ).bind(rangeEnd, rangeStart, ...scopeBindings).all<{
+    ).bind(...alertScopes, alertsFrom, to, rangeEnd, rangeStart).all<{
       id: number;
       scope: Scope;
       local_date: string;
@@ -2762,9 +2783,9 @@ async function apiRange(env: Env, url: URL) {
        FROM kyiv_alert_level_observations
        WHERE episode_started_at IN (
          SELECT started_at FROM alert_events WHERE scope = 'kyiv-city' AND source_key = 'kyiv_open_data'
-           AND started_at < ? AND (ended_at IS NULL OR ended_at > ?)
+           AND local_date >= ? AND local_date <= ? AND started_at < ? AND (ended_at IS NULL OR ended_at > ?)
        ) ORDER BY observed_at`,
-    ).bind(rangeEnd, rangeStart).all<{
+    ).bind(alertsFrom, to, rangeEnd, rangeStart).all<{
       episode_started_at: string; observed_at: string; last_observed_at: string; alert_level: AlertLevel;
     }>(),
   ]);
@@ -2907,12 +2928,11 @@ async function apiRange(env: Env, url: URL) {
     0,
   );
   const alertSeconds = alertLevelSeconds.yellow + alertLevelSeconds.red + alertLevelSeconds.unknown;
-  // An overnight continuation may not have a daily_stats row of its own.
+  // An overnight continuation may have no alert that started on that day.
   const rangeDays = [...dayRows.results];
   for (const day of levelDays) {
     if (!rangeDays.some((row) => row.date === day.date && row.scope === day.scope)) {
-      rangeDays.push({ date: day.date, scope: day.scope, alert_count: 0, alert_seconds: 0,
-        incident_count: 0, killed: 0, injured: 0 });
+      rangeDays.push({ date: day.date, scope: day.scope, alert_count: 0 });
     }
   }
   rangeDays.sort((a, b) => a.date.localeCompare(b.date) || a.scope.localeCompare(b.scope));

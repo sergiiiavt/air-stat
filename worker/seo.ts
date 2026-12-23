@@ -21,7 +21,7 @@ export const CANONICAL_HOST = 'air-alert-stat.com';
 // Public by design: search engines fetch /<key>.txt to verify submissions.
 export const INDEXNOW_KEY = 'a4556c5c8191c37591ebf699ba911c0f';
 // Bump when page templates change so edge-cached HTML is not served stale.
-const RENDER_VERSION = '2026-11-24.2';
+const RENDER_VERSION = '2026-12-23.1';
 const INDEXNOW_STATE_KEY = 'seo_indexnow_submitted_on';
 
 const kyivDateFormat = new Intl.DateTimeFormat('en-CA', {
@@ -262,6 +262,32 @@ async function routeSeo(request: Request, env: SeoEnv, url: URL): Promise<Respon
 
 const INDEXNOW_ATTEMPT_KEY = 'seo_indexnow_last_attempt';
 const INDEXNOW_RETRY_MS = 55 * 60_000;
+const INDEXNOW_MAX_RETRY_MS = 24 * 60 * 60_000;
+/**
+ * Participating engines share submissions, so one accepted request is enough.
+ * The shared endpoint answered 429 to every hourly attempt until 23 Dec 2026
+ * (Workers send from shared addresses), so a failure moves on to the next one.
+ */
+const INDEXNOW_ENDPOINTS = [
+  'https://api.indexnow.org/indexnow',
+  'https://www.bing.com/indexnow',
+  'https://search.seznam.cz/indexnow',
+];
+
+interface IndexNowAttempt { at?: string; failures?: number }
+
+async function lastIndexNowAttempt(env: SeoEnv): Promise<IndexNowAttempt> {
+  try {
+    return JSON.parse(await stateValue(env, INDEXNOW_ATTEMPT_KEY) ?? '{}') as IndexNowAttempt;
+  } catch {
+    return {}; // A malformed record must not block submissions.
+  }
+}
+
+/** One hour after the first failure, then 2, 4, 8, 16 and at most 24 hours. */
+function indexNowDelay(failures: number) {
+  return Math.min(INDEXNOW_RETRY_MS * 2 ** Math.max(0, failures - 1), INDEXNOW_MAX_RETRY_MS);
+}
 
 async function stateValue(env: SeoEnv, key: string) {
   return (await env.DB.prepare('SELECT value FROM ingestion_state WHERE key = ?')
@@ -284,6 +310,10 @@ async function setState(env: SeoEnv, key: string, value: string) {
 export async function submitIndexNow(env: SeoEnv) {
   const at = new Date().toISOString();
   const today = kyivToday();
+  const previous = await lastIndexNowAttempt(env);
+  // Records written before this rule have no count; the last one was a failure.
+  const failures = previous.failures ?? (previous.at ? 1 : 0);
+  const endpoint = INDEXNOW_ENDPOINTS[failures % INDEXNOW_ENDPOINTS.length];
   let urls: string[] = [];
   try {
     const last = await stateValue(env, INDEXNOW_STATE_KEY);
@@ -297,7 +327,7 @@ export async function submitIndexNow(env: SeoEnv) {
       await setState(env, INDEXNOW_ATTEMPT_KEY, JSON.stringify({ at, status: 'nothing-to-submit', urls: 0 }));
       return { submitted: 0, status: 'nothing-to-submit' };
     }
-    const response = await fetch('https://api.indexnow.org/indexnow', {
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'content-type': 'application/json; charset=utf-8',
@@ -311,8 +341,11 @@ export async function submitIndexNow(env: SeoEnv) {
       }),
     });
     const body = (await response.text()).slice(0, 300);
-    await setState(env, INDEXNOW_ATTEMPT_KEY, JSON.stringify({ at, status: response.status, urls: urls.length, body }));
-    if (response.status !== 200 && response.status !== 202) {
+    const accepted = response.status === 200 || response.status === 202;
+    await setState(env, INDEXNOW_ATTEMPT_KEY, JSON.stringify({
+      at, endpoint, status: response.status, urls: urls.length, failures: accepted ? 0 : failures + 1, body,
+    }));
+    if (!accepted) {
       console.error('IndexNow submission failed', response.status, body);
       return { submitted: 0, status: response.status };
     }
@@ -321,22 +354,19 @@ export async function submitIndexNow(env: SeoEnv) {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error('IndexNow submission threw', message);
-    await setState(env, INDEXNOW_ATTEMPT_KEY, JSON.stringify({ at, status: 'error', urls: urls.length, error: message.slice(0, 300) }))
+    await setState(env, INDEXNOW_ATTEMPT_KEY, JSON.stringify({
+      at, endpoint, status: 'error', urls: urls.length, failures: failures + 1, error: message.slice(0, 300),
+    }))
       .catch(() => undefined);
     return { submitted: 0, status: 'error' };
   }
 }
 
-/** Called hourly from the minute cron: submit once per Kyiv day, retrying failures hourly. */
+/** Called hourly from the minute cron: submit once per Kyiv day, retrying failures with a growing delay. */
 export async function maybeSubmitIndexNow(env: SeoEnv) {
   if ((await stateValue(env, INDEXNOW_STATE_KEY)) === kyivToday()) return { skipped: 'already-submitted' };
-  const attempt = await stateValue(env, INDEXNOW_ATTEMPT_KEY);
-  let lastAt = NaN;
-  try {
-    lastAt = attempt ? Date.parse(JSON.parse(attempt).at ?? '') : NaN;
-  } catch {
-    // A malformed record must not block submissions.
-  }
-  if (Number.isFinite(lastAt) && Date.now() - lastAt < INDEXNOW_RETRY_MS) return { skipped: 'recent-attempt' };
+  const attempt = await lastIndexNowAttempt(env);
+  const lastAt = Date.parse(attempt.at ?? '');
+  if (Number.isFinite(lastAt) && Date.now() - lastAt < indexNowDelay(attempt.failures ?? 1)) return { skipped: 'recent-attempt' };
   return submitIndexNow(env);
 }

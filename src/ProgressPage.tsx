@@ -169,6 +169,14 @@ function dailyStatusLabel(language: Language, status: DailyDay['status']) {
   }[status];
 }
 
+/** Shown when every queued date was processed and only parked dates remain. */
+const REVIEW_ONLY = {
+  en: ['Historical collection finished; some dates need review',
+    'Every queued date has been processed. Dates without discoverable sources are listed below for manual review.'],
+  uk: ['Історичний збір завершено, деякі дати потребують перевірки',
+    'Усі дати черги опрацьовано. Дати, для яких не знайдено джерел, наведено нижче для ручної перевірки.'],
+} as const;
+
 export default function ProgressPage() {
   const [language, setLanguage] = useState<Language>(() => detectLanguage());
   const [theme, setTheme] = useState<Theme>(() => detectTheme());
@@ -231,6 +239,14 @@ export default function ProgressPage() {
   const activeRuns = status?.researchPipeline?.recentRunningCount ?? 0;
   const pipelineState = activeRuns > 0 ? t.running : t.idle;
   const historicalComplete = backfill?.pipelineStatus === 'complete';
+  const unfinished = backfill ? backfill.pending + backfill.in_progress + backfill.retry : 0;
+  let [historicalTitle, historicalHelp]: readonly string[] =
+    [t.historicalIncomplete, t.historicalHelpIncomplete];
+  if (historicalComplete) {
+    [historicalTitle, historicalHelp] = [t.historicalComplete, t.historicalHelpComplete];
+  } else if (backfill && unfinished === 0 && backfill.needs_review > 0) {
+    [historicalTitle, historicalHelp] = REVIEW_ONLY[language];
+  }
   const historicalRemaining = backfill ? Math.max(0, backfill.total - backfill.completed) : 0;
 
   return (
@@ -394,8 +410,8 @@ export default function ProgressPage() {
             <section className={`historical-summary ${historicalComplete ? '' : 'historical-summary--warning'}`}>
               <div>
                 <span className="historical-eyebrow">{t.historical}</span>
-                <h2>{historicalComplete ? t.historicalComplete : t.historicalIncomplete}</h2>
-                <p>{historicalComplete ? t.historicalHelpComplete : t.historicalHelpIncomplete}</p>
+                <h2>{historicalTitle}</h2>
+                <p>{historicalHelp}</p>
               </div>
               <div className="historical-metrics">
                 <div>
