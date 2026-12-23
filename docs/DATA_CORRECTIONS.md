@@ -97,3 +97,13 @@ Found when the repeated historical search of 24 Sep – 16 Dec 2026 finished.
 
 A historical search now skips an event whose articles are already cited by the next day's attack.
 
+## 2026-12-23 — migration 0028
+
+Found by searching the news for dates where the collector returned nothing.
+
+- **22 Dec 2026, city: 2 / 18, not 1 / 14.** State Emergency Service: https://hromadske.radio/news/2026/12/23/ataka-na-kyiv-kilkist-zahyblykh-zrosla-do-2-shche-18-liudey-postrazhdaly
+- **2 Dec 2026, oblast: 1 / 5, not 1 / 3, and 3 Dec 2026, oblast: 1 / 17, not 1 / 13** (Fastiv district 10, Vyshhorod 3, Bucha 4): https://lb.ua/society/2026/12/03/785543_ataka_droniv_kiyivschini_ie.html
+- **3 Oct 2026, city: attack added**, toll unknown: https://34.ua/novyny-kyiv-3-zhovtnia-2026-vorozha-ataka-reaktyvnym-bpla-ta-vluchannia-u-pivnichnyj-mist
+
+Known limit: the regional police later gave 25 injured (https://mykyivregion.com.ua/news/ataka-droniv-na-kiyivshhinu-zaginula-32-ricna-zinka-sered-25-postrazdalix-troje-ditei), without naming the day, so 3 December keeps the 17 that are dated.
+
