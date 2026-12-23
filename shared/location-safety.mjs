@@ -2,19 +2,19 @@
 //
 // JavaScript's \b and \w are ASCII-only, so Cyrillic words need explicit letter
 // boundaries: the former `\bппо\b` and `критичн\w*` alternatives never matched.
-const LETTER = '\\p{L}';
-const word = (body) => `(?<!${LETTER})(?:${body})(?!${LETTER})`;
+const word = (body) => String.raw`(?<!\p{L})(?:${body})(?!\p{L})`;
 
 const SITES = [
-  'bridges?\\b', word('міст|мост[уаи]?|мостом|мосту'),
-  'electrical substation', 'substation', 'підстанц', 'електростан', word('тец|тес|гес|тець'),
-  'power (?:plant|station)', '\\b(?:chp|tpp|hpp)\\b',
-  'water (?:facility|intake|pumping|treatment)', 'водозаб|насосн\\p{L}* станц|водоканал',
+  String.raw`\bbridges?\b`, word('міст|мост[уаи]?|мостом'),
+  'substation', 'підстанц', 'електростан', word('тец|тес|гес'),
+  'power (?:plant|station)', String.raw`\b(?:chp|tpp|hpp)\b`,
+  'water (?:facility|intake|pumping|treatment)', String.raw`водозаб|насосн\p{L}* станц|водоканал`,
   'airport|airfield|аеропорт|аеродром',
-  'military|військов', 'critical infrastructure', 'критичн\\p{L}*\\s+інфраструкт',
+  'military|військов', 'critical infrastructure', String.raw`критичн\p{L}*\s+інфраструкт`,
 ];
-const SITE = new RegExp(`(?:${SITES.join('|')})`, 'iu');
-const LOCATION = new RegExp(`(?:${SITES.join('|')}|railway|railroad|залізнич|вокзал|air.?defen|${word('ппо')})`, 'iu');
+const OTHER_LOCATIONS = ['railway|railroad|залізнич|вокзал', 'air.?defen', word('ппо')];
+const SITE = new RegExp(SITES.join('|'), 'iu');
+const LOCATION = new RegExp([...SITES, ...OTHER_LOCATIONS].join('|'), 'iu');
 
 /** True when a location hint must not be geocoded or shown. */
 export function namesSensitiveLocation(text) {

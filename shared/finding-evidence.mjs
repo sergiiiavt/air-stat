@@ -58,8 +58,10 @@ const DEATHS = 'загин|загибл|жертв|вбит|помер|killed|de
 const INJURIES = 'поран|постражд|травм|injur|wounded|hurt';
 
 function statesCount(text, count, words) {
-  const number = `(?<![\\d.,:])${count}(?![\\d:]|[.,]\\d)`;
-  return new RegExp(`${number}[^.!?\\n]{0,60}(?:${words})|(?:${words})[^.!?\\n]{0,60}${number}`, 'iu').test(text);
+  const number = String.raw`(?<![\d.,:])${count}(?![\d:]|[.,]\d)`;
+  const gap = String.raw`[^.!?\n]{0,60}`;
+  return new RegExp(`${number}${gap}(?:${words})`, 'iu').test(text)
+    || new RegExp(`(?:${words})${gap}${number}`, 'iu').test(text);
 }
 
 export function supportsHigherToll(current, next, texts) {
@@ -72,7 +74,12 @@ export function supportsHigherToll(current, next, texts) {
     && (injured === current.injured || texts.some((text) => statesCount(text, injured, INJURIES)));
 }
 
-const LOCAL_AREA = /(?:дарницьк|деснянськ|дніпровськ|голосіївськ|оболонськ|печерськ|подільськ|шевченківськ|солом['’ʼ]?янськ|святошинськ|білоцерківськ|бориспільськ|броварськ|бучанськ|фастівськ|обухівськ|вишгородськ)\p{L}*\s+район/iu;
+const LOCAL_AREAS = [
+  /(?:дарницьк|деснянськ|дніпровськ|голосіївськ|оболонськ)\p{L}*\s+район/iu,
+  /(?:печерськ|подільськ|шевченківськ|солом['’ʼ]?янськ|святошинськ)\p{L}*\s+район/iu,
+  /(?:білоцерківськ|бориспільськ|броварськ|бучанськ)\p{L}*\s+район/iu,
+  /(?:фастівськ|обухівськ|вишгородськ)\p{L}*\s+район/iu,
+];
 const CONSEQUENCE = /(?:уламк|влуч|пошкод|зруйн|пожеж|загорян|загин|поран|постражд)/iu;
 
 /**
@@ -82,5 +89,5 @@ const CONSEQUENCE = /(?:уламк|влуч|пошкод|зруйн|пожеж|�
 export function consequenceReports(candidates) {
   return candidates.filter((candidate) => candidate.discoveryOnly !== true
     && `${candidate.title}\n${candidate.text}`.split(/(?<=[.!?])\s+|\n+/u)
-      .some((sentence) => LOCAL_AREA.test(sentence) && CONSEQUENCE.test(sentence)));
+      .some((sentence) => LOCAL_AREAS.some((area) => area.test(sentence)) && CONSEQUENCE.test(sentence)));
 }

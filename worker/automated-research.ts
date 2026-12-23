@@ -969,18 +969,18 @@ async function discoverCandidates(
     : Promise.resolve([] as Array<Record<string, unknown>>);
   // Ukrainska Pravda's daily archive is date-indexed with full article bodies,
   // so historical research reads the event day and the following day as well.
+  const nextDay = addDays(from, 1);
   const pravdaPromise = recent
     ? fetchPravdaKyivLinks(from, to, perSourceLimit)
-    : fetchPravdaKyivLinks(from, addDays(from, 1) < to ? addDays(from, 1) : to, perSourceLimit, true);
+    : fetchPravdaKyivLinks(from, nextDay, perSourceLimit, true);
   // Official Kyiv City channels are date-pageable, so unlike Suspilne and the
   // Kyiv City news page they cover every publication day in the recent window.
-  const kyivTelegramPromise = recent
-    ? fetchKyivOfficialTelegram(from, to, perSourceLimit, maxTextChars)
-    // A date leaves the recent window after seven days; the feeds still page
-    // back that far, and media articles alone rarely name every district.
-    : from >= addDays(kyivDate(), -TELEGRAM_HISTORY_DAYS)
-      ? fetchKyivOfficialTelegram(from, addDays(from, 1), perSourceLimit, maxTextChars)
-      : Promise.resolve([] as Candidate[]);
+  // A date leaves that window after seven days; the feeds still page back that
+  // far, and media articles alone rarely name every district.
+  const telegramReachable = recent || from >= addDays(kyivDate(), -TELEGRAM_HISTORY_DAYS);
+  const kyivTelegramPromise = telegramReachable
+    ? fetchKyivOfficialTelegram(from, recent ? to : nextDay, perSourceLimit, maxTextChars)
+    : Promise.resolve([] as Candidate[]);
 
   const [kodaResult, kyivCityResult, suspilneResult, pravdaResult, gdeltResult, kyivTelegramResult] =
     await Promise.allSettled([
@@ -2291,13 +2291,15 @@ export async function refreshNativeResearchStatus(env: AutomatedResearchEnv) {
       }
     : null;
 
+  let health: 'complete' | 'stalled' | 'active' = stale ? 'stalled' : 'active';
+  if (unfinished === 0) health = 'complete';
   const payload = {
     campaign: CAMPAIGN,
     mode: 'cloudflare-native-event-date',
     stateVersion: 4,
     pipelineStatus: fullyComplete ? 'complete' : 'ready',
     // Dates parked for review do not mean collection stopped (shared/campaign-health.mjs).
-    health: unfinished === 0 ? 'complete' : stale ? 'stalled' : 'active',
+    health,
     stale,
     leaseHours: LEASE_MINUTES / 60,
     from: CAMPAIGN_FROM,

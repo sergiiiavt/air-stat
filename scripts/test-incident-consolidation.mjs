@@ -14,8 +14,8 @@ import {
 import { consequenceReports, supportsHigherToll } from '../shared/finding-evidence.mjs';
 import { namesSensitiveLocation, publicIncidentSummary } from '../shared/location-safety.mjs';
 
-let n = 0;
-const row = (date, scope, district, toll, summary, sources, id = `auto-incident-${n += 1}`) => ({
+const ids = Array.from({ length: 200 }, (_, index) => `auto-incident-${index}`)[Symbol.iterator]();
+const row = (date, scope, district, toll, summary, sources, id = ids.next().value) => ({
   id, date, scope, district, summary, sources: sources.map((url) => ({ url })),
   casualtiesKnown: toll !== null, killed: toll?.[0] ?? 0, injured: toll?.[1] ?? 0,
 });
@@ -135,7 +135,6 @@ try {
   for (const file of migrations.filter((f) => f < correction)) apply(file);
 
   db.exec("INSERT INTO sources(id, key, name, base_url, source_type) VALUES (900, 't', 't', 'https://t', 'media')");
-  let item = 0;
   const addAttack = (external, killed, injured) => {
     const [, y, m, d, scope] = external.match(/^auto-attack-(\d{4})(\d{2})(\d{2})-(.+)$/);
     db.prepare(`INSERT INTO attacks(external_id, attack_date, scope, summary, verification, confidence, killed, injured, casualty_status)
@@ -146,7 +145,7 @@ try {
       VALUES (?, ?, ?, ?, ?, 'debris', ?)`).run(external, date, scope, area, area, summary).lastInsertRowid;
     for (const url of urls) {
       const source = db.prepare(`INSERT INTO source_items(source_id, url, raw_text, content_hash) VALUES (900, ?, 'x', ?)`)
-        .run(url, `h${item += 1}`).lastInsertRowid;
+        .run(url, `${external}-${url}`).lastInsertRowid;
       db.prepare('INSERT INTO incident_sources VALUES (?, ?)').run(id, source);
       if (url === urls[0]) db.prepare(`INSERT INTO incident_updates(incident_id, source_item_id, observed_at, killed, injured)
         VALUES (?, ?, 'now', ?, ?)`).run(id, source, toll?.[0] ?? null, toll?.[1] ?? null);
@@ -195,7 +194,7 @@ try {
   const article = 'https://www.pravda.com.ua/news/2026/12/23/8000001/';
   let toll = 3;
   globalThis.fetch = async (input) => {
-    const url = String(input);
+    const url = input instanceof Request ? input.url : new URL(input).href;
     if (url.startsWith('https://t.me/s/VA_Kyiv')) {
       return new Response(`<div class="tgme_widget_message_wrap"><div class="tgme_widget_message" data-post="VA_Kyiv/1">
         <div class="tgme_widget_message_text js-message_text" dir="auto">У Дарницькому районі уламки дрона впали на дитячий садок, пожежа. Загинули ${toll} людей, 5 поранені внаслідок атаки.</div>

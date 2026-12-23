@@ -14,7 +14,7 @@
 
 import { areaLevel, canonicalAreaName } from './area-identity.mjs';
 
-const AUTOMATED_ID = /^auto-incident-/u;
+const isAutomated = (incident) => String(incident.id).startsWith('auto-incident-');
 
 /** Neighbouring days whose rows must be loaded to recognise a carried-over report. */
 export const CARRY_OVER_WINDOW_DAYS = 2;
@@ -26,7 +26,7 @@ export function shiftDate(date, days) {
   return value.toISOString().slice(0, 10);
 }
 
-/** Object kinds, English and Ukrainian. Order is irrelevant. */
+/** Object kinds, English and Ukrainian. A kind may have several patterns; order is irrelevant. */
 const OBJECT_KINDS = [
   ['education', /kindergarten|school|educational|child ?care|academy|universit|садоч|садк|дитсад|школ|навчальн|освітн|академі|університет/iu],
   ['medical', /medical|hospital|clinic|pharmacy|ambulance|лікарн|медич|поліклін|аптек|швидк[аоу]/iu],
@@ -34,8 +34,13 @@ const OBJECT_KINDS = [
   ['warehouse', /warehouse|storage|logistic|склад(?!н)|складськ|логіст/iu],
   ['fuel', /petrol|gas station|filling station|азс|автозаправ/iu],
   ['office', /administrative|\boffice|business cent|адмін|офіс|бізнес-центр/iu],
-  ['private-house', /private (?:residential |sector |houses?|homes?)|private.{0,12}houses?|(?<![-\w])houses?\b|приватн|садиб/iu],
-  ['apartment', /high-?rise|apartment|(?<!non-)(?<!non)residential (?:building|complex|area)|\d+(?:-\d+)?-?(?:stor(?:e?y|ied)|поверх)|(?:five|nine)-stor|dormitory|gurto|gurtozh|багатоповерх|багатоквартир|(?<!не)житлов\p{L}* (?:будин|комплекс)|гуртожит|квартир/iu],
+  ['private-house', /\bprivate (?:residential|sector|house|home)|(?<![-\w])houses?\b/iu],
+  ['private-house', /приватн|садиб/iu],
+  ['apartment', /high-?rise|apartment|dormitory|gurto|(?:five|nine)-stor/iu],
+  ['apartment', /(?<!non-)(?<!non)residential (?:building|complex|area)/iu],
+  ['apartment', /\d-?(?:stor(?:e?y|ied)|поверх)/iu],
+  ['apartment', /багатоповерх|багатоквартир|гуртожит|квартир/iu],
+  ['apartment', /(?<!не)житлов\p{L}{0,4} (?:будин|комплекс)/iu],
   ['non-residential', /non-?residential|нежитлов/iu],
   ['industrial', /industrial|manufactur|enterprise|factory|\bplant\b|промисл|підприємств|завод|промзон/iu],
   ['bridge', /bridge|(?<!\p{L})(?:міст|мост[уаиі]?)(?!\p{L})/iu],
@@ -57,7 +62,7 @@ export function incidentObjectKinds(text) {
 }
 
 function storeys(text) {
-  const found = String(text ?? '').match(/(\d+)(?:-?(?:stor(?:e?y|ied)|поверх))/iu);
+  const found = /(?<!\d)(\d{1,2})-?(?:stor(?:e?y|ied)|поверх)/iu.exec(String(text ?? ''));
   if (found) return Number(found[1]);
   if (/five-stor/iu.test(String(text))) return 5;
   if (/nine-stor/iu.test(String(text))) return 9;
@@ -68,8 +73,8 @@ function sourceKeys(sources) {
   return new Set((sources ?? []).map((source) => (typeof source === 'string' ? source : source?.url)).filter(Boolean));
 }
 
-const intersects = (a, b) => { for (const value of a) if (b.has(value)) return true; return false; };
-const sharedCount = (a, b) => { let n = 0; for (const value of a) if (b.has(value)) n += 1; return n; };
+const sharedCount = (a, b) => [...a].filter((value) => b.has(value)).length;
+const intersects = (a, b) => sharedCount(a, b) > 0;
 
 function describe(incident) {
   const area = canonicalAreaName(incident.district);
@@ -154,7 +159,10 @@ function clusterDay(incidents) {
   const rows = incidents.map(describe);
   // One named object first, then summaries naming several, then unspecific text,
   // so a roundup joins an existing incident instead of bridging separate ones.
-  const order = (row) => (row.kinds.size === 1 ? 0 : row.kinds.size > 1 ? 1 : 2);
+  const order = (row) => {
+    if (!row.kinds.size) return 2;
+    return row.kinds.size === 1 ? 0 : 1;
+  };
   rows.sort((a, b) => Number(a.broad) - Number(b.broad) || order(a) - order(b));
 
   const clusters = [];
@@ -221,39 +229,55 @@ function finishDay(clusters, earlier) {
   return { incidents, tolls: tolls.filter((cluster) => !repeated.has(cluster)) };
 }
 
+const byText = (a, b) => a.localeCompare(b);
+
+/** Results stored for the previous days a late report can belong to. */
+const previousDays = (byDate, date) => CARRY_OVER_DAYS.flatMap((gap) => byDate.get(shiftDate(date, -gap)) ?? []);
+
+/** Clusters of one scope by date, with late reports moved to their real day. */
+function clusterScope(days) {
+  const clustered = new Map();
+  for (const date of [...days.keys()].sort(byText)) {
+    const previous = previousDays(clustered, date);
+    const own = [];
+    for (const cluster of clusterDay(days.get(date))) {
+      const earlier = previous.find((candidate) => sameEarlierEvent(cluster, candidate));
+      if (earlier) cluster.rows.forEach((row) => absorb(earlier, row));
+      else own.push(cluster);
+    }
+    clustered.set(date, own);
+  }
+  return clustered;
+}
+
+function consolidateScope(days) {
+  const counted = new Map();
+  const incidents = [];
+  for (const [date, clusters] of clusterScope(days)) {
+    const day = finishDay(clusters, previousDays(counted, date));
+    counted.set(date, day.tolls);
+    incidents.push(...day.incidents);
+  }
+  return incidents;
+}
+
+function groupBy(items, key) {
+  const groups = new Map();
+  for (const item of items) {
+    const value = key(item);
+    if (groups.has(value)) groups.get(value).push(item);
+    else groups.set(value, [item]);
+  }
+  return groups;
+}
+
 /** One record per physical event. Input order is kept; stored rows are untouched. */
 export function consolidateIncidents(incidents) {
-  const scopes = new Map();
-  const curated = [];
-  const position = new Map();
-  for (const [index, incident] of incidents.entries()) {
-    position.set(incident.id, index);
-    if (!AUTOMATED_ID.test(String(incident.id))) { curated.push(incident); continue; }
-    const days = scopes.get(incident.scope) ?? new Map();
-    scopes.set(incident.scope, days);
-    if (days.has(incident.date)) days.get(incident.date).push(incident); else days.set(incident.date, [incident]);
-  }
-  const merged = [];
-  for (const days of scopes.values()) {
-    const clustered = new Map();
-    for (const date of [...days.keys()].sort()) {
-      const own = [];
-      for (const cluster of clusterDay(days.get(date))) {
-        const earlier = CARRY_OVER_DAYS.flatMap((gap) => clustered.get(shiftDate(date, -gap)) ?? [])
-          .find((candidate) => sameEarlierEvent(cluster, candidate));
-        if (earlier) for (const row of cluster.rows) absorb(earlier, row); else own.push(cluster);
-      }
-      clustered.set(date, own);
-    }
-    const counted = new Map();
-    for (const [date, clusters] of clustered) {
-      const earlier = CARRY_OVER_DAYS.flatMap((gap) => counted.get(shiftDate(date, -gap)) ?? []);
-      const day = finishDay(clusters, earlier);
-      counted.set(date, day.tolls);
-      merged.push(...day.incidents);
-    }
-  }
-  return [...curated, ...merged]
+  const position = new Map(incidents.map((incident, index) => [incident.id, index]));
+  const scopes = groupBy(incidents.filter(isAutomated), (incident) => incident.scope);
+  const merged = [...scopes.values()]
+    .flatMap((rows) => consolidateScope(groupBy(rows, (incident) => incident.date)));
+  return [...incidents.filter((incident) => !isAutomated(incident)), ...merged]
     .sort((a, b) => position.get(a.id) - position.get(b.id));
 }
 
@@ -263,7 +287,7 @@ export function consolidateIncidents(incidents) {
  */
 export function matchingIncident(finding, existing) {
   const row = describe(finding);
-  const clusters = existing.filter((item) => AUTOMATED_ID.test(String(item.id))
+  const clusters = existing.filter((item) => isAutomated(item)
     && canonicalAreaName(item.district) === row.area).map((item) => newCluster(describe(item)));
   return bestCluster(row, clusters)?.rows[0].incident ?? null;
 }
