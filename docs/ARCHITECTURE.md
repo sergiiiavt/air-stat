@@ -177,6 +177,8 @@ This keeps old research files compatible while making newly researched content c
 - Daily aggregates are derived and rebuildable.
 - Alert timing aggregates merge overlapping intervals across raions and sources before counting periods/duration; raw source intervals remain preserved.
 - Research incident area has one canonical meaning. The importer writes `area.name` consistently and public APIs prefer the canonical research location when legacy columns disagree.
+- **One record per event.** Repeated scans can store one event under several wordings. `shared/incident-consolidation.mjs` merges automated rows of one date and scope that share a source and an object kind (and reports stored up to two days late); `/api/range` applies it on read, so stored rows stay as evidence, and the collector applies the same rule before inserting. It is conservative: two objects of the same kind in one district from one source count once unless the text separates them. The unused `/api/day`, `/api/days` and `/api/map` still return raw rows.
+- A day's toll is never below its deadliest single incident. An attack toll rises only when a supporting article states the higher number, and is not booked again on a later day from the same article. Manual corrections: `docs/DATA_CORRECTIONS.md`.
 - Attack-level casualties are authoritative for overall date/scope totals when an attack record exists. Incident casualties are area-attributed detail and are used as the overall fallback only when there is no attack record for that date/scope.
 - Incident-to-attack linkage is inferred only when exactly one attack matches the same date/scope; ambiguous links must be explicit.
 - One area-specific incident must not combine consequences from multiple distinct districts/raions.
@@ -221,7 +223,7 @@ Cloudflare Cron
          always query date-scoped Google News (headline only); supplementary: KODA/Kyiv City
          + official Kyiv City Telegram (VA_Kyiv, vitaliy_klitschko) for every recent day
          no GDELT in recent path; one healthy news source is sufficient
-         single-flight runner + D1 partial unique index + ambiguity-safe evidence matching
+         single-flight runner + D1 partial unique index + shared-source/object incident matching
          audit every explicitly mentioned Kyiv district for physical consequences
          classify each publication by original event date
          preserve distinct physical incidents within the same district/day

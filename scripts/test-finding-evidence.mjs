@@ -141,9 +141,9 @@ if (!statements[1].includes("casualty_status = 'unknown'")) {
 // Historical discovery reads the dated Pravda archive and no longer the
 // latest-news Kyiv City page for old windows.
 for (const required of [
-  ': fetchPravdaKyivLinks(from, addDays(from, 1) < to ? addDays(from, 1) : to, perSourceLimit);',
+  ': fetchPravdaKyivLinks(from, addDays(from, 1) < to ? addDays(from, 1) : to, perSourceLimit, true);',
   'currentPublicationDay && to >= addDays(kyivDate(), -2)',
-  '[kodaCandidates, pravdaCandidates, kyivCityCandidates, gdeltCandidates, googleCandidates]',
+  '[kodaCandidates, kyivTelegramCandidates, pravdaCandidates, kyivCityCandidates, gdeltCandidates, googleCandidates]',
 ]) {
   if (!research.includes(required)) throw new Error(`automated-research.ts no longer contains ${required}`);
 }

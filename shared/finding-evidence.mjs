@@ -49,3 +49,38 @@ export function summarizeInvalidFindings(reasons) {
   for (const reason of reasons) counts.set(reason, (counts.get(reason) ?? 0) + 1);
   return [...counts.entries()].map(([reason, count]) => `${reason}×${count}`).join(', ');
 }
+
+// Tolls rise while rescue work continues, so the first reported number must be
+// replaceable (22 Nov 2026 stayed at 2 deaths while the official count reached
+// 14). A higher number is accepted only when a supporting article states it
+// next to the matching word; the model alone cannot raise a public death toll.
+const DEATHS = 'загин|загибл|жертв|вбит|помер|killed|dead|death|died';
+const INJURIES = 'поран|постражд|травм|injur|wounded|hurt';
+
+function statesCount(text, count, words) {
+  const number = `(?<![\\d.,:])${count}(?![\\d:]|[.,]\\d)`;
+  return new RegExp(`${number}[^.!?\\n]{0,60}(?:${words})|(?:${words})[^.!?\\n]{0,60}${number}`, 'iu').test(text);
+}
+
+export function supportsHigherToll(current, next, texts) {
+  const killed = Number(next.killed);
+  const injured = Number(next.injured);
+  if (next.killed === null || next.injured === null) return false;
+  if (killed < current.killed || injured < current.injured) return false;
+  if (killed === current.killed && injured === current.injured) return false;
+  return (killed === current.killed || texts.some((text) => statesCount(text, killed, DEATHS)))
+    && (injured === current.injured || texts.some((text) => statesCount(text, injured, INJURIES)));
+}
+
+const LOCAL_AREA = /(?:дарницьк|деснянськ|дніпровськ|голосіївськ|оболонськ|печерськ|подільськ|шевченківськ|солом['’ʼ]?янськ|святошинськ|білоцерківськ|бориспільськ|броварськ|бучанськ|фастівськ|обухівськ|вишгородськ)\p{L}*\s+район/iu;
+const CONSEQUENCE = /(?:уламк|влуч|пошкод|зруйн|пожеж|загорян|загин|поран|постражд)/iu;
+
+/**
+ * Sources that name a district or raion and a consequence in one sentence. An
+ * empty extraction from them is suspicious rather than evidence of a quiet day.
+ */
+export function consequenceReports(candidates) {
+  return candidates.filter((candidate) => candidate.discoveryOnly !== true
+    && `${candidate.title}\n${candidate.text}`.split(/(?<=[.!?])\s+|\n+/u)
+      .some((sentence) => LOCAL_AREA.test(sentence) && CONSEQUENCE.test(sentence)));
+}
