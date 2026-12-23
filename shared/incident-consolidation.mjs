@@ -192,21 +192,33 @@ function sameEarlierEvent(later, earlier) {
     || (later.killed + later.injured > 1 && later.killed === earlier.killed && later.injured === earlier.injured);
 }
 
-function finishDay(clusters) {
-  // One published toll repeated on several objects or areas is one group of
-  // people. It stays on the best-supported incident; elsewhere it is unknown.
-  const sameToll = (a, b) => intersects(a.sources, b.sources) && a.killed === b.killed
+/**
+ * The same people counted again. An identical toll of five or more with at
+ * least one death is not a coincidence within two days of one region, even
+ * when the articles differ (Dymer's 11/7 was also stored under Buchanskyi).
+ */
+function sameToll(a, b) {
+  if (a.killed !== b.killed) return false;
+  if (a.injured === b.injured && a.killed > 0 && a.killed + a.injured >= 5) return true;
+  return intersects(a.sources, b.sources)
     && (a.injured === b.injured || (a.killed > 0 && intersects(a.kinds, b.kinds)));
+}
+
+function finishDay(clusters, earlier) {
+  // One published toll repeated on several objects or areas is one group of
+  // people. It stays on the best-supported incident of the first day;
+  // elsewhere it is unknown.
   const tolls = clusters.filter((cluster) => cluster.killed + cluster.injured > 0)
     .sort((a, b) => Number(a.broad) - Number(b.broad) || b.rows.length - a.rows.length);
-  const repeated = new Set();
+  const repeated = new Set(tolls.filter((cluster) => earlier.some((other) => sameToll(other, cluster))));
   for (const [index, cluster] of tolls.entries()) {
     if (tolls.slice(0, index).some((other) => !repeated.has(other) && sameToll(other, cluster))) repeated.add(cluster);
   }
-  return clusters.map((cluster) => {
+  const incidents = clusters.map((cluster) => {
     const incident = present(cluster);
     return repeated.has(cluster) ? { ...incident, killed: 0, injured: 0, casualtiesKnown: false } : incident;
   });
+  return { incidents, tolls: tolls.filter((cluster) => !repeated.has(cluster)) };
 }
 
 /** One record per physical event. Input order is kept; stored rows are untouched. */
@@ -233,7 +245,13 @@ export function consolidateIncidents(incidents) {
       }
       clustered.set(date, own);
     }
-    for (const clusters of clustered.values()) merged.push(...finishDay(clusters));
+    const counted = new Map();
+    for (const [date, clusters] of clustered) {
+      const earlier = CARRY_OVER_DAYS.flatMap((gap) => counted.get(shiftDate(date, -gap)) ?? []);
+      const day = finishDay(clusters, earlier);
+      counted.set(date, day.tolls);
+      merged.push(...day.incidents);
+    }
   }
   return [...curated, ...merged]
     .sort((a, b) => position.get(a.id) - position.get(b.id));

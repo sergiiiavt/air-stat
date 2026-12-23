@@ -69,6 +69,16 @@ assert.equal(dymer.length, 1);
 assert.equal(dymer[0].date, '2026-11-22', 'a report published a day later joins the original day');
 assert.deepEqual([dymer[0].killed, dymer[0].injured], [11, 7], 'the toll counts once');
 
+const mislocated = consolidateIncidents([
+  oblast('2026-11-22', 'Vyshhorodskyi raion', [11, 7], 'partial destruction of a residential building', ['koda14']),
+  oblast('2026-11-23', 'Buchanskyi raion', [11, 7], 'strike on a supermarket', ['other']),
+]);
+assert.deepEqual(mislocated.map((i) => [i.killed, i.casualtiesKnown]), [[11, true], [0, false]], 'an identical large toll is the same people');
+assert.deepEqual(consolidateIncidents([
+  oblast('2026-11-22', 'Vyshhorodskyi raion', [0, 1], 'house damaged', ['p']),
+  oblast('2026-11-23', 'Buchanskyi raion', [0, 1], 'house damaged', ['q']),
+]).map((i) => i.injured), [1, 1], 'small equal tolls may be a coincidence');
+
 // --- Day and attack tolls.
 assert.deepEqual(dayCasualties({ killed: 2, injured: 4 }, dymer), { killed: 11, injured: 7 }, 'a stale attack toll is raised');
 assert.deepEqual(dayCasualties({ killed: 14, injured: 40 }, dymer), { killed: 14, injured: 40 });
