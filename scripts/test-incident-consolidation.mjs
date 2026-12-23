@@ -255,7 +255,11 @@ try {
   assert.equal((await range('2026-11-25', '2026-11-26')).stats.injured, 7, 'one strike across midnight');
   const second = await range('2026-12-02', '2026-12-02', 'kyiv-oblast');
   assert.deepEqual([second.stats.killed, second.stats.injured, second.stats.incidentCount], [1, 5, 0], 'the toll of 3 December stays there');
-  assert.equal((await range('2026-10-03', '2026-10-03', 'kyiv-city')).stats.attackCount, 1, 'the missing attack is added');
+  const october = (await range('2026-10-03', '2026-10-03', 'kyiv-city')).stats;
+  assert.deepEqual([october.attackCount, october.killed, october.injured], [1, 0, 2], 'the missing attack is added');
+  const october3 = db.prepare(`SELECT si.url FROM attack_sources s JOIN source_items si ON si.id = s.source_item_id
+    JOIN attacks a ON a.id = s.attack_id WHERE a.external_id = 'auto-attack-20261003-kyiv-city'`).all();
+  assert.deepEqual(october3.map((row) => new URL(row.url).hostname), ['www.slovoidilo.ua'], 'the wrong source link is gone');
   const december = await range('2026-12-01', '2026-12-01');
   assert.deepEqual([december.stats.killed, december.stats.injured], [5, 64]);
   const archived = db.prepare("SELECT record_json FROM research_correction_archive WHERE external_id = 'auto-attack-20250618-kyiv-city'").get();

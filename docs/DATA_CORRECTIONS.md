@@ -103,7 +103,13 @@ Found by searching the news for dates where the collector returned nothing.
 
 - **22 Dec 2026, city: 2 / 18, not 1 / 14.** State Emergency Service: https://hromadske.radio/news/2026/12/23/ataka-na-kyiv-kilkist-zahyblykh-zrosla-do-2-shche-18-liudey-postrazhdaly
 - **2 Dec 2026, oblast: 1 / 5, not 1 / 3, and 3 Dec 2026, oblast: 1 / 17, not 1 / 13** (Fastiv district 10, Vyshhorod 3, Bucha 4): https://lb.ua/society/2026/12/03/785543_ataka_droniv_kiyivschini_ie.html
-- **3 Oct 2026, city: attack added**, toll unknown: https://34.ua/novyny-kyiv-3-zhovtnia-2026-vorozha-ataka-reaktyvnym-bpla-ta-vluchannia-u-pivnichnyj-mist
+- **3 Oct 2026, city: attack added.** Its first source link was wrong; see migration 0029.
 
 Known limit: the regional police later gave 25 injured (https://mykyivregion.com.ua/news/ataka-droniv-na-kiyivshhinu-zaginula-32-ricna-zinka-sered-25-postrazdalix-troje-ditei), without naming the day, so 3 December keeps the 17 that are dated.
 
+## 2026-12-23 — migration 0029
+
+- **3 Oct 2026, city: 0 / 2, not unknown.** The link that migration 0028 stored opens a general news list, so it was removed. Mayor Klitschko gave two injured: https://www.slovoidilo.ua/2026/10/03/novyna/suspilstvo/rankovyj-udar-po-pivnichnomu-mostu-kyyevi-nazvaly-kilkist-postrazhdalyx
+- **19 Oct 2026, oblast: 4 / 27, not 4 / 25.** Regional police, morning of 20 October: https://suspilne.media/kyiv/1431883-na-kiivsini-protagom-dobi-vnaslidok-ataki-rf-zaginulo-cetvero-ludej/
+- **22 and 23 Dec 2026, city: checked, not double-counted.** 2 / 18 is the night toll; 6 / 14 is the daytime toll: https://www.pravda.com.ua/news/2026/12/23/8069165/
+- **Hostomel, four injured: stays on 2 Oct 2026.** The strike was in the evening of 2 October; reports of 3 October repeat it: https://rayon.in.ua/news/1106137-rosiiska-ataka-na-kiyivshhinu-u-gostomeli-postrazdali-cetvero-liudei-sered-nix-ditina
