@@ -45,7 +45,7 @@ The GitHub Actions `Completeness audit` workflow runs automatically when the aud
 
 A second `Recent incident completeness audit` workflow runs daily across the last seven Europe/Kyiv publication dates, separately fetching production data and external news. It uploads a seven-day evidence report and fails on confirmed missing incident areas. The comparison is **area-level**, not a verified count of distinct damage sites within the same district. Its findings are independent of successful collector-run status, but false negatives remain possible when both discovery paths miss a story.
 
-The workflows fail only when at least one `missing` day is found. `review` remains visible and actionable without converting uncertainty into a false failure or a false `verified` state.
+The workflows fail when at least one `missing` day is found, or when the production API is unreachable for more than 5% of the audited days (at least two). A single unreachable day is retried five times and then reported as `review` (`production-api-unavailable`). `review` remains visible and actionable without converting uncertainty into a false failure or a false `verified` state.
 
 ## Relationship to existing validation
 

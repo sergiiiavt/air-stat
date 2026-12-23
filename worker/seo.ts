@@ -21,7 +21,7 @@ export const CANONICAL_HOST = 'air-alert-stat.com';
 // Public by design: search engines fetch /<key>.txt to verify submissions.
 export const INDEXNOW_KEY = 'a4556c5c8191c37591ebf699ba911c0f';
 // Bump when page templates change so edge-cached HTML is not served stale.
-const RENDER_VERSION = '2026-11-24.2';
+const RENDER_VERSION = '2026-12-23.1';
 const INDEXNOW_STATE_KEY = 'seo_indexnow_submitted_on';
 
 const kyivDateFormat = new Intl.DateTimeFormat('en-CA', {

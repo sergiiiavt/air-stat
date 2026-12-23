@@ -102,9 +102,10 @@ Cloudflare Web Analytics (privacy-first, no cookies) measures page views and vis
 | LCP / INP / CLS (p75) | Cloudflare RUM, Search Console CWV | user experience |
 | Referring domains | Search Console → Links | authority |
 
-Baselines: record the first full 28-day numbers here (~22 Dec 2026).
+Baseline, first full 28 days (Search Console, 24 Nov – 21 Dec 2026): **119 clicks, 2,190 impressions, CTR 5.4%, average position 6.0**; 264 pages indexed of 268 in the sitemap. Compare later 28-day windows with this.
 
 ## 10. Log
 
 - **2026-11-24** — Search Console Domain property verified, sitemap read (264 URLs). Bing verified, sitemap read (264 URLs). www → apex redirect rule live.
 - **2026-11-27** — Search Console (data to 25 Nov): 10 clicks, 248 impressions, average position 6.1; queries include «найдовша тривога в києві» (position 1) and «скільки тривог було в києві» (~9.5). Indexed 27 pages, incl. `/stats/kyiv`, `/en/stats/kyiv`, `/en/`, month pages; ~110 archive pages "Crawled – currently not indexed" (normal for new pages; re-check weekly). ~850 dashboard `?view=…` URLs crawled as "Page with redirect" → `Disallow: /*?`. Breadcrumbs: 10 valid; Datasets: 2 valid (optional `license` missing — owner decision). IndexNow from the Worker had never succeeded (no D1 record) while a manual submission returned 200 → submissions now recorded and retried hourly.
+- **2026-12-23** — First 28-day baseline recorded in section 9. Indexed pages 27 → 264; "Crawled – currently not indexed" ~110 → 2. "Page with redirect" 1,069 and "Alternate page with proper canonical" 436 are dashboard state URLs and expected; they should shrink after `Disallow: /*?`. Top pages by clicks: `/stats/kyiv/2026` (21), `/en/stats/kyiv` (16), `/stats/kyiv/2026-11` (16), `/en/` (9). Four weekly production audits: 0 errors, 0 warnings. Finished month and year pages no longer say that their values are still being updated. Not checked: Bing and RUM (no sign-in in that session). Open: licence for the open data (owner).

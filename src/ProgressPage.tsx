@@ -49,6 +49,9 @@ const copy = {
     historical: 'Historical collection',
     historicalComplete: 'Historical backfill complete',
     historicalIncomplete: 'Historical backfill still incomplete',
+    historicalReview: 'Historical collection finished; some dates need review',
+    historicalHelpReview:
+      'Every date in the queue has been processed. Dates without discoverable sources are listed below for manual review.',
     historicalHelpComplete:
       'Historical queue is complete. Detailed date and run records remain available below.',
     historicalHelpIncomplete:
@@ -99,6 +102,9 @@ const copy = {
     historical: 'Історичний збір',
     historicalComplete: 'Історичний backfill завершено',
     historicalIncomplete: 'Історичний backfill ще не завершено',
+    historicalReview: 'Історичний збір завершено, деякі дати потребують перевірки',
+    historicalHelpReview:
+      'Усі дати черги опрацьовано. Дати, для яких не знайдено джерел, наведено нижче для ручної перевірки.',
     historicalHelpComplete:
       'Історична черга завершена. Детальні дати та запуски доступні нижче.',
     historicalHelpIncomplete:
@@ -231,6 +237,9 @@ export default function ProgressPage() {
   const activeRuns = status?.researchPipeline?.recentRunningCount ?? 0;
   const pipelineState = activeRuns > 0 ? t.running : t.idle;
   const historicalComplete = backfill?.pipelineStatus === 'complete';
+  const historicalReviewOnly = !historicalComplete && Boolean(backfill) &&
+    (backfill?.pending ?? 0) + (backfill?.in_progress ?? 0) + (backfill?.retry ?? 0) === 0 &&
+    (backfill?.needs_review ?? 0) > 0;
   const historicalRemaining = backfill ? Math.max(0, backfill.total - backfill.completed) : 0;
 
   return (
@@ -394,8 +403,8 @@ export default function ProgressPage() {
             <section className={`historical-summary ${historicalComplete ? '' : 'historical-summary--warning'}`}>
               <div>
                 <span className="historical-eyebrow">{t.historical}</span>
-                <h2>{historicalComplete ? t.historicalComplete : t.historicalIncomplete}</h2>
-                <p>{historicalComplete ? t.historicalHelpComplete : t.historicalHelpIncomplete}</p>
+                <h2>{historicalComplete ? t.historicalComplete : historicalReviewOnly ? t.historicalReview : t.historicalIncomplete}</h2>
+                <p>{historicalComplete ? t.historicalHelpComplete : historicalReviewOnly ? t.historicalHelpReview : t.historicalHelpIncomplete}</p>
               </div>
               <div className="historical-metrics">
                 <div>

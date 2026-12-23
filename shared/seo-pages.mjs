@@ -238,8 +238,13 @@ function periodTable(rows, lang, caption) {
   return `<div class="table-wrap"><table class="data"><caption>${esc(caption)}</caption><thead>${head}</thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
-function statusLine(history, lang) {
+function statusLine(history, lang, finished = false) {
   const stamp = formatDateTime(history.generatedAt, lang);
+  if (finished) {
+    return lang === 'en'
+      ? `<p class="stamp">Data as of ${esc(stamp)} (Kyiv time). The period is over; figures change only if a source corrects its records.</p>`
+      : `<p class="stamp">Дані станом на ${esc(stamp)} за київським часом. Період завершено; значення зміняться лише в разі уточнення джерел.</p>`;
+  }
   return lang === 'en'
     ? `<p class="stamp">Data as of ${esc(stamp)} (Kyiv time). Figures for the current period are updated continuously.</p>`
     : `<p class="stamp">Дані станом на ${esc(stamp)} за київським часом. Значення поточного періоду оновлюються.</p>`;
@@ -351,7 +356,7 @@ function renderMonth(route, history) {
 
   const main = `<h1>${esc(h1)}</h1>
 <p class="lead">${esc(lead)}</p>
-${statusLine(history, lang)}
+${statusLine(history, lang, !isCurrent)}
 ${metricsHtml(data, lang)}
 ${cta}
 <h2>${lang === 'en' ? 'Day by day' : 'По днях'}</h2>
@@ -449,7 +454,7 @@ function renderYear(route, history) {
   const last = isCurrent ? history.today : `${year}-12-31`;
   const main = `<h1>${esc(h1)}</h1>
 <p class="lead">${esc(lead + busiestSentence)}</p>
-${statusLine(history, lang)}
+${statusLine(history, lang, !isCurrent)}
 ${metricsHtml(data, lang)}
 ${comparison}
 <a class="cta" rel="nofollow" href="${esc(dashboardLink(slug, first, last, lang))}">${lang === 'en' ? `Open ${year} in the dashboard` : `Відкрити ${year} рік у дашборді`}</a>

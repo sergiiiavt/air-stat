@@ -131,8 +131,8 @@ function evaluate(date,range,candidates,providers){
   return {date,status:miss?'missing':review?'review':'verified',production:{alertCount:range.stats?.alertCount??0,attackCount:range.stats?.attackCount??0,incidentCount:range.stats?.incidentCount??0},discovery:{providers,candidateCount:candidates.length,publishers:[...new Set(candidates.map(c=>c.publisher))].sort()},findings};
 }
 
-async function get(url){let err;for(let i=0;i<3;i+=1){const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);try{const r=await fetch(url,{redirect:'follow',signal:c.signal,headers:{'user-agent':'air-stat-completeness-audit/1.0'}});if(r.ok)return r;err=new Error(`HTTP ${r.status} ${url}`);if(r.status<500&&r.status!==429)throw err}catch(e){err=e}finally{clearTimeout(t)}await new Promise(r=>setTimeout(r,500*(i+1)))}throw err}
-async function production(base,date){const u=new URL('/api/range',base);u.search=new URLSearchParams({from:date,to:date,scope:'both'});const j=await(await get(u)).json();if(!j?.stats||!Array.isArray(j.incidents))throw new Error(`Invalid production payload ${date}`);return j}
+async function get(url,attempts=3){let err;for(let i=0;i<attempts;i+=1){const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);try{const r=await fetch(url,{redirect:'follow',signal:c.signal,headers:{'user-agent':'air-stat-completeness-audit/1.0'}});if(r.ok)return r;err=new Error(`HTTP ${r.status} ${url}`);if(r.status<500&&r.status!==429)throw err}catch(e){err=e}finally{clearTimeout(t)}await new Promise(r=>setTimeout(r,attempts>3?2000*2**i:500*(i+1)))}throw err}
+async function production(base,date){const u=new URL('/api/range',base);u.search=new URLSearchParams({from:date,to:date,scope:'both'});const j=await(await get(u,5)).json();if(!j?.stats||!Array.isArray(j.incidents))throw new Error(`Invalid production payload ${date}`);return j}
 async function pravda(date){
   const [y,m,d]=date.split('-'),base=parsePravda(await(await get(`https://www.pravda.com.ua/news/date_${d}${m}${y}/`)).text(),date),out=[];
   for(const c of base.slice(0,8)){
@@ -149,8 +149,13 @@ async function google(date){
   const q='(Київ OR Київщина OR Буча OR Бровари OR Бориспіль OR Вишгород OR Ірпінь OR Фастів OR Обухів) (атака OR обстріл OR дрон OR ракета OR уламки OR влучання OR пошкодження OR постраждалі OR загиблі)';
   const p=new URLSearchParams({q:`${q} after:${date} before:${addDays(date,1)}`,hl:'uk',gl:'UA',ceid:'UA:uk'});return parseGoogle(await(await get(`https://news.google.com/rss/search?${p}`)).text(),date);
 }
+// One day the API could not serve must not discard the other days' results
+// (13 and 20 Dec 2026: a single HTTP 500 lost the whole 185-day report). It is
+// reported for review; widespread failure still fails the audit.
+function unavailable(date,reason){return{date,status:'review',production:null,discovery:{providers:{},candidateCount:0,publishers:[]},findings:[{severity:'review',kind:'production-api-unavailable',reason:String(reason).slice(0,300)}]}}
+function assertProductionReachable(days){const failed=days.filter(d=>d.production===null);if(failed.length>Math.max(1,Math.floor(days.length*0.05)))throw new Error(`Production API failed for ${failed.length} of ${days.length} days: ${failed[0].findings[0].reason}`)}
 async function auditDay(base,date){
-  const [p,u,g]=await Promise.allSettled([production(base,date),pravda(date),google(date)]);if(p.status==='rejected')throw new Error(`Production API failed ${date}: ${p.reason}`);
+  const [p,u,g]=await Promise.allSettled([production(base,date),pravda(date),google(date)]);if(p.status==='rejected')return unavailable(date,p.reason);
   return evaluate(date,p.value,[...(u.status==='fulfilled'?u.value:[]),...(g.status==='fulfilled'?g.value:[])],{pravdaDirect:u.status==='fulfilled',googleNews:g.status==='fulfilled'});
 }
 async function mapLimit(items,n,fn){const out=new Array(items.length);let k=0;async function w(){for(;;){const i=k++;if(i>=items.length)return;out[i]=await fn(items[i],i)}}await Promise.all(Array.from({length:Math.min(n,items.length)},w));return out}
@@ -167,12 +172,16 @@ function selfTest(){
   p[0].family='pravda-direct-exact-date';
   const ok=evaluate('2026-09-28',{stats:{alertCount:1,attackCount:1,incidentCount:1},incidents:[{id:'i1',scope:'kyiv-city',district:'Solomianskyi district',sources:[{}]}]},p,{pravdaDirect:true,googleNews:true});assert.equal(ok.status,'verified');
   const gap=evaluate('2026-09-28',{stats:{alertCount:1,attackCount:1,incidentCount:0},incidents:[]},p,{pravdaDirect:true,googleNews:true});assert.equal(gap.status,'missing');
+  const down=unavailable('2026-09-28',new Error('HTTP 500'));assert.equal(down.status,'review');
+  assert.doesNotThrow(()=>assertProductionReachable([down,...Array(30).fill(ok)]));
+  assert.throws(()=>assertProductionReachable([down,down,ok]),/2 of 3 days/);
   console.log('Completeness audit self-test passed.');
 }
 
 async function main(){
   if(args.has('self-test'))return selfTest(); const from=args.get('from')??FROM,to=args.get('to')??TO;if(!/^\d{4}-\d{2}-\d{2}$/u.test(from)||!/^\d{4}-\d{2}-\d{2}$/u.test(to)||from>to)throw new Error('Invalid audit window');
   const ds=dates(from,to),start=new Date().toISOString();let done=0;const days=await mapLimit(ds,Math.max(1,Math.min(8,Number(args.get('concurrency')??4))),async d=>{const x=await auditDay(args.get('base-url')??BASE,d);console.log(`[${++done}/${ds.length}] ${d}: ${x.status} (${x.discovery.candidateCount} candidates)`);return x});
+  assertProductionReachable(days);
   const r=report(days,from,to,start);fs.writeFileSync(args.get('report')??'completeness-report.json',`${JSON.stringify(r,null,2)}\n`);fs.writeFileSync(args.get('summary')??'completeness-summary.md',markdown(r));console.log(JSON.stringify(r.summary,null,2));
 }
 main().catch(e=>{console.error(e?.stack??String(e));process.exitCode=1});
