@@ -73,7 +73,7 @@ assertEqual(
 const research = readFileSync(new URL('../worker/automated-research.ts', import.meta.url), 'utf8');
 for (const required of [
   'discoveryOnly: true,',
-  "applyStatedTollPolicy(applyHeadlineOnlyPolicy(result.finding, candidates), candidates)",
+  "applyStatedTollPolicy(applyHeadlineOnlyPolicy(dated, candidates), candidates)",
   '!DROPPABLE_FINDING_REASONS.has(result.reason)',
   "return { reason: hasIncident ? 'missing-attack-summary' : 'empty-finding' };",
   "return { reason: 'no-valid-source' };",

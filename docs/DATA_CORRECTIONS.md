@@ -76,3 +76,14 @@ Method: every stored day with deaths was compared with the text of its own sourc
 - 2 Dec 2026: sources disagree. Ukrainska Pravda and the Interior Ministry give 10 killed; the mayor's total of 14 for 2 and 3 December implies 9 (https://t.me/vitaliy_klitschko/8352).
 - 22 Nov 2026: the 40 injured were published before one of them died, so killed plus injured counts that person twice.
 - Historical searches of 2022–2025 ran with the text limit bug described in `docs/BACKFILL_PROCESS.md`; those years are incomplete.
+
+## 2026-12-23 — migration 0026
+
+Found while checking production after migration 0025.
+
+- **29 Sep 2026.** The repeated historical search read the articles of 30 September and stored their strikes under the 29th. Five such incidents were removed, and the city and oblast tolls of 29 September set to unknown. The articles say "у ніч на середу, 30 вересня": https://www.pravda.com.ua/news/2026/09/30/8055698/ and https://www.pravda.com.ua/news/2026/09/30/8055695/
+- **Eleven incidents moved by one day**, because their only stated date is the neighbouring one, for example https://www.pravda.com.ua/news/2026/11/12/8062474/ ("Впродовж доби 11 листопада").
+- **12 Nov 2026, oblast.** The two firefighters were killed on 11 November (same article) and are counted there; 12 November is unknown.
+
+The collector now compares the model's date with the date the article states (`shared/stated-event-date.mjs`).
+
