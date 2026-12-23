@@ -3,21 +3,21 @@
 // the number of injured into the number of killed (10 Oct 2026: "four people
 // were injured" became 4 killed and 4 injured).
 
-const DEATHS = String.raw`загин|загибл|вбит|вбил|убит|убил|помер|жертв|забра(?:в|ла|ло|ли) життя|тіл[ао]|killed|dead|death|died|bod(?:y|ies)`;
-const INJURIES = String.raw`поран|постражд|потерпіл|травм|госпіталізов|звернул|injur|wounded|hurt|affected|hospitali[sz]ed`;
+const DEATHS = 'загин|загибл|вбит|вбил|убит|убил|помер|жертв|забра(?:в|ла|ло|ли) життя|тіл[ао]|killed|dead|death|died|bod(?:y|ies)';
+const INJURIES = 'поран|постражд|потерпіл|травм|госпіталізов|звернул|injur|wounded|hurt|affected|hospitali[sz]ed';
 
 /** Ukrainian and English number words by value; stems cover the case endings. */
 const NUMBER_WORDS = [
-  [1, String.raw`один|одна|одне|одн(?:ого|ієї|ій|ому|им|ією|у)|one`],
-  [2, String.raw`дв(?:а|і|оє|ох|ом|ома)|two`],
-  [3, String.raw`тр(?:и|оє|ьох|ьом|ьома)|three`],
-  [4, String.raw`чотир(?:и|ьох|ьом|ма)|четвер(?:о|ох)|four`],
-  [5, String.raw`п['’ʼ]?ят(?:ь|и|еро|ьох|ьом|ьма)|five`],
-  [6, String.raw`шіст(?:ь|ьох|ьом)|шести|шест(?:еро|ьох)|six`],
-  [7, String.raw`сім(?:ох|ом|ома)?|семи|семеро|сьом(?:а|и|ох)|seven`],
-  [8, String.raw`вісім(?:ох|ом)?|восьм(?:и|еро|ох)|eight`],
-  [9, String.raw`дев['’ʼ]?ят(?:ь|и|еро|ьох|ьом)|nine`],
-  [10, String.raw`десят(?:ь|и|еро|ьох|ьом)|ten`],
+  [1, 'один|одна|одне|одн(?:ого|ієї|ій|ому|им|ією|у)|one'],
+  [2, 'дв(?:а|і|оє|ох|ом|ома)|two'],
+  [3, 'тр(?:и|оє|ьох|ьом|ьома)|three'],
+  [4, 'чотир(?:и|ьох|ьом|ма)|четвер(?:о|ох)|four'],
+  [5, "п['’ʼ]?ят(?:ь|и|еро|ьох|ьом|ьма)|five"],
+  [6, 'шіст(?:ь|ьох|ьом)|шести|шест(?:еро|ьох)|six'],
+  [7, 'сім(?:ох|ом|ома)?|семи|семеро|сьом(?:а|и|ох)|seven'],
+  [8, 'вісім(?:ох|ом)?|восьм(?:и|еро|ох)|eight'],
+  [9, "дев['’ʼ]?ят(?:ь|и|еро|ьох|ьом)|nine"],
+  [10, 'десят(?:ь|и|еро|ьох|ьом)|ten'],
   [11, String.raw`одинадцят\p{L}*|eleven`],
   [12, String.raw`дванадцят\p{L}*|twelve`],
   [13, String.raw`тринадцят\p{L}*|thirteen`],
@@ -27,7 +27,7 @@ const NUMBER_WORDS = [
   [17, String.raw`сімнадцят\p{L}*|seventeen`],
   [18, String.raw`вісімнадцят\p{L}*|eighteen`],
   [19, String.raw`дев['’ʼ]?ятнадцят\p{L}*|nineteen`],
-  [20, String.raw`двадцят(?:ь|и|еро|ьох)|twenty`],
+  [20, 'двадцят(?:ь|и|еро|ьох)|twenty'],
 ];
 
 const TENS = [[20, 'двадцят'], [30, 'тридцят'], [40, 'сорок'], [50, "п['’ʼ]?ятдесят"], [60, 'шістдесят'],
@@ -38,14 +38,25 @@ const PERSON = String.raw`(?:жінк|чоловік|мам|мат|батьк|в
 const PAIR = new RegExp(String.raw`(?:загин|вбил|вбит|убит)\p{L}*[^.;,]{0,25}${PERSON} (?:та|і|й|з|із|зі) ${PERSON}|подружжя`, 'iu');
 
 /** "A man was killed", "загинула жінка": one person without a numeral. */
-const SINGLE_DEATH = /(?:загинув(?!ш)|загинула|вбит(?:а|ий|о)|помер(?:ла)?|загибл(?:ий|а|ого|ої)|вбил[аио] (?:\p{L}+ )?(?:людину|жінку|чоловіка|дитину)|(?:a|one) (?:\w+ ){0,2}(?:was killed|died)|є загибл(?:ий|а))/iu;
-const NO_DEATHS = /(?:загибл\p{L}*(?: (?:і|та|й|чи) (?:постражд|поранен|травмован)\p{L}*)? (?:немає|нема)|без (?:загиблих|жертв)|no (?:deaths|fatalities))/iu;
+const SINGLE_DEATH = [
+  /загинув(?!ш)|загинула|є загибл(?:ий|а)/iu,
+  /загибл(?:ий|а|ого|ої)(?!\p{L})/iu,
+  /вбит(?:а|ий|о)(?!\p{L})|помер(?:ла)?(?!\p{L})/iu,
+  /вбил[аио] (?:\p{L}+ )?(?:людину|жінку|чоловіка|дитину)/iu,
+  /(?:a|one) (?:\w+ ){0,2}(?:was killed|died)/iu,
+];
+const NO_DEATHS = [
+  /загибл\p{L}* (?:немає|нема)/iu,
+  /загибл\p{L}* (?:і|та|й|чи) [\p{L} ]{1,40}(?:немає|нема)/iu,
+  /без (?:загиблих|жертв)|no (?:deaths|fatalities)/iu,
+];
+const matchesAny = (patterns, text) => patterns.some((pattern) => pattern.test(text));
 
 function numberWords(count) {
-  const unit = (value) => NUMBER_WORDS.find(([number]) => number === value)?.[1];
+  const unit = (value) => NUMBER_WORDS.find(([number]) => number === value)?.[1] ?? '';
   if (count <= 20) return unit(count);
   const tens = TENS.find(([value]) => value === count - (count % 10))?.[1];
-  if (!tens) return undefined;
+  if (!tens) return '';
   return count % 10 === 0 ? String.raw`${tens}\p{L}*` : String.raw`${tens}\p{L}* (?:${unit(count % 10)})`;
 }
 
@@ -66,8 +77,8 @@ function sentenceStates(sentence, count, own, other) {
 const sentences = (text) => String(text ?? '').split(/(?<=[.!?…])\s+|\n+/u);
 
 export function statesDeaths(text, killed) {
-  return sentences(text).some((sentence) => !NO_DEATHS.test(sentence)
-    && (sentenceStates(sentence, killed, DEATHS, INJURIES) || (killed === 1 && SINGLE_DEATH.test(sentence))
+  return sentences(text).some((sentence) => !matchesAny(NO_DEATHS, sentence)
+    && (sentenceStates(sentence, killed, DEATHS, INJURIES) || (killed === 1 && matchesAny(SINGLE_DEATH, sentence))
       || (killed === 2 && /загин|вбил|вбит|убит/iu.test(sentence) && PAIR.test(sentence))));
 }
 

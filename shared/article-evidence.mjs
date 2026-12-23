@@ -48,6 +48,6 @@ export function pravdaArticleEvidence(pageText, headline) {
   // The last headline that is followed by a body is the article's own.
   const articles = starts.map((start) => upTo(withoutMenu(text.slice(start), title), FOOTER));
   const article = articles.find((value) => value.length >= title.length + MIN_BODY_CHARS)
-    ?? articles.reduce((longest, value) => (value.length > longest.length ? value : longest));
+    ?? articles.reduce((longest, value) => (value.length > longest.length ? value : longest), title);
   return upTo(article, BACKGROUND, title.length + MIN_CHARS_BEFORE_BACKGROUND);
 }

@@ -10,7 +10,13 @@ CREATE TABLE research_correction_archive (
   PRIMARY KEY (migration, record_type, external_id)
 );
 
-CREATE TABLE correction_0025 (external_id TEXT PRIMARY KEY, action TEXT NOT NULL);
+CREATE TABLE correction_0025_remove (external_id TEXT PRIMARY KEY);
+CREATE TABLE correction_0025_unknown (external_id TEXT PRIMARY KEY);
+CREATE TABLE correction_0025_injured_only (external_id TEXT PRIMARY KEY);
+CREATE VIEW correction_0025 AS
+SELECT external_id FROM correction_0025_remove
+UNION SELECT external_id FROM correction_0025_unknown
+UNION SELECT external_id FROM correction_0025_injured_only;
 
 -- 1. Not Russian attacks, or not on that date at all: the Brovary helicopter
 --    crash of 18 Jan 2023 (three dates), a commemoration text of 4 Jun 2022, a
@@ -19,116 +25,116 @@ CREATE TABLE correction_0025 (external_id TEXT PRIMARY KEY, action TEXT NOT NULL
 -- 2. One strike stored again under a neighbouring date from the same article,
 --    or under a raion where it did not happen (Vyshneve as Vyshhorod or
 --    Boryspil, Dymer as Bila Tserkva).
-INSERT INTO correction_0025(external_id, action) VALUES
-  ('auto-attack-20220604-kyiv-city', 'remove'),
-  ('auto-attack-20220625-kyiv-city', 'remove'),
-  ('auto-attack-20220627-kyiv-city', 'remove'),
-  ('auto-attack-20221009-kyiv-oblast', 'remove'),
-  ('auto-attack-20230117-kyiv-oblast', 'remove'),
-  ('auto-attack-20230118-kyiv-oblast', 'remove'),
-  ('auto-attack-20230119-kyiv-city', 'remove'),
-  ('auto-attack-20230917-kyiv-oblast', 'remove'),
-  ('auto-attack-20240810-kyiv-oblast', 'remove'),
-  ('auto-attack-20240812-kyiv-oblast', 'remove'),
-  ('auto-attack-20250618-kyiv-city', 'remove'),
-  ('auto-attack-20250620-kyiv-city', 'remove'),
-  ('auto-attack-20251024-kyiv-city', 'remove'),
-  ('auto-attack-20251027-kyiv-city', 'remove'),
-  ('auto-attack-20251127-kyiv-oblast', 'remove'),
-  ('auto-attack-20251128-kyiv-oblast', 'remove'),
-  ('auto-attack-20251226-kyiv-oblast', 'remove'),
-  ('auto-attack-20260129-kyiv-oblast', 'remove'),
-  ('auto-attack-20260130-kyiv-oblast', 'remove'),
-  ('auto-attack-20260221-kyiv-oblast', 'remove'),
-  ('auto-attack-20260418-kyiv-city', 'remove'),
-  ('auto-attack-20260523-kyiv-city', 'remove'),
-  ('auto-attack-20260523-kyiv-oblast', 'remove'),
-  ('auto-attack-20260704-kyiv-oblast', 'remove'),
-  ('auto-attack-20260705-kyiv-oblast', 'remove'),
-  ('auto-attack-20261211-kyiv-city', 'remove'),
-  ('auto-incident-20220604-kyiv-city-kyiv-03cpakqvbbuae', 'remove'),
-  ('auto-incident-20220625-kyiv-city-kyiv-17i84wffk2bn6', 'remove'),
-  ('auto-incident-20220627-kyiv-city-kyiv-0p9rybe39lbhd', 'remove'),
-  ('auto-incident-20221009-kyiv-oblast-kyiv-oblast-2hcfxpommlk4o', 'remove'),
-  ('auto-incident-20230117-kyiv-oblast-kyiv-oblast-2a3zupgwc6vgn', 'remove'),
-  ('auto-incident-20230118-kyiv-oblast-kyiv-oblast-0l6boydi98xq8', 'remove'),
-  ('auto-incident-20230119-kyiv-city-kyiv-1mybes49k8oqa', 'remove'),
-  ('auto-incident-20230917-kyiv-oblast-kyiv-oblast-3160i7td4jizl', 'remove'),
-  ('auto-incident-20240810-kyiv-oblast-kyiv-oblast-13n39180rl92z', 'remove'),
-  ('auto-incident-20240812-kyiv-oblast-kyiv-oblast-1q982027171s4', 'remove'),
-  ('auto-incident-20250620-kyiv-city-kyiv-1sx1l7tqymgzd', 'remove'),
-  ('auto-incident-20251024-kyiv-city-kyiv-30a5u7t7y5a21', 'remove'),
-  ('auto-incident-20251027-kyiv-city-kyiv-1st3sn4vtr49q', 'remove'),
-  ('auto-incident-20251127-kyiv-oblast-kyiv-oblast-1oebu50zjvc5v', 'remove'),
-  ('auto-incident-20251128-kyiv-oblast-kyiv-oblast-1nqndc6dlabf9', 'remove'),
-  ('auto-incident-20251226-kyiv-oblast-kyiv-oblast-1x21e3dbeb1jp', 'remove'),
-  ('auto-incident-20260129-kyiv-oblast-kyiv-oblast-1t1d8n2inzskk', 'remove'),
-  ('auto-incident-20260130-kyiv-oblast-kyiv-oblast-0bnsulelq7zzo', 'remove'),
-  ('auto-incident-20260221-kyiv-oblast-boryspilskyi-raion-0rkenygmehckt', 'remove'),
-  ('auto-incident-20260418-kyiv-city-kyiv', 'remove'),
-  ('auto-incident-20260523-kyiv-city-kyiv', 'remove'),
-  ('auto-incident-20260523-kyiv-oblast-bilotserkivskyi-raion', 'remove'),
-  ('auto-incident-20260523-kyiv-oblast-boryspilskyi-raion', 'remove'),
-  ('auto-incident-20260523-kyiv-oblast-brovarskyi-raion', 'remove'),
-  ('auto-incident-20260523-kyiv-oblast-buchanskyi-raion', 'remove'),
-  ('auto-incident-20260523-kyiv-oblast-fastivskyi-raion', 'remove'),
-  ('auto-incident-20260523-kyiv-oblast-obukhivskyi-raion', 'remove'),
-  ('auto-incident-20260523-kyiv-oblast-vyshhorodskyi-raion', 'remove'),
-  ('auto-incident-20260704-kyiv-oblast-kyiv-oblast-0ovmzsb72em09', 'remove'),
-  ('auto-incident-20260705-kyiv-oblast-kyiv-oblast', 'remove'),
-  ('auto-incident-20261211-kyiv-city-kyiv-21hgoyrx83ep6', 'remove'),
-  ('auto-incident-20260927-kyiv-oblast-vyshhorodskyi-raion-0pp1nm8aqkzh6', 'remove'),
-  ('auto-incident-20260927-kyiv-oblast-vyshhorodskyi-raion-2q72ikzcfo6hb', 'remove'),
-  ('auto-incident-20260927-kyiv-oblast-vyshhorodskyi-raion-1drvnccyitrxm', 'remove'),
-  ('auto-incident-20260929-kyiv-oblast-vyshhorodskyi-raion-2u1v9kfbcpczo', 'remove'),
-  ('auto-incident-20260929-kyiv-oblast-kyiv-oblast-1deze7y7knyzo', 'remove'),
-  ('auto-incident-20260929-kyiv-oblast-kyiv-oblast-312mjorruym5d', 'remove'),
-  ('auto-incident-20260929-kyiv-oblast-vyshhorodskyi-raion-174b0wj6b4mjt', 'remove'),
-  ('auto-incident-20261122-kyiv-oblast-bilotserkivskyi-raion-1nhd9zi09jvsa', 'remove'),
-  ('auto-incident-20261122-kyiv-oblast-boryspilskyi-raion-35lkbeaqwuw5b', 'remove'),
-  ('auto-incident-20261122-kyiv-oblast-boryspilskyi-raion-0bpro3o7qy795', 'remove');
+INSERT INTO correction_0025_remove(external_id) VALUES
+  ('auto-attack-20220604-kyiv-city'),
+  ('auto-attack-20220625-kyiv-city'),
+  ('auto-attack-20220627-kyiv-city'),
+  ('auto-attack-20221009-kyiv-oblast'),
+  ('auto-attack-20230117-kyiv-oblast'),
+  ('auto-attack-20230118-kyiv-oblast'),
+  ('auto-attack-20230119-kyiv-city'),
+  ('auto-attack-20230917-kyiv-oblast'),
+  ('auto-attack-20240810-kyiv-oblast'),
+  ('auto-attack-20240812-kyiv-oblast'),
+  ('auto-attack-20250618-kyiv-city'),
+  ('auto-attack-20250620-kyiv-city'),
+  ('auto-attack-20251024-kyiv-city'),
+  ('auto-attack-20251027-kyiv-city'),
+  ('auto-attack-20251127-kyiv-oblast'),
+  ('auto-attack-20251128-kyiv-oblast'),
+  ('auto-attack-20251226-kyiv-oblast'),
+  ('auto-attack-20260129-kyiv-oblast'),
+  ('auto-attack-20260130-kyiv-oblast'),
+  ('auto-attack-20260221-kyiv-oblast'),
+  ('auto-attack-20260418-kyiv-city'),
+  ('auto-attack-20260523-kyiv-city'),
+  ('auto-attack-20260523-kyiv-oblast'),
+  ('auto-attack-20260704-kyiv-oblast'),
+  ('auto-attack-20260705-kyiv-oblast'),
+  ('auto-attack-20261211-kyiv-city'),
+  ('auto-incident-20220604-kyiv-city-kyiv-03cpakqvbbuae'),
+  ('auto-incident-20220625-kyiv-city-kyiv-17i84wffk2bn6'),
+  ('auto-incident-20220627-kyiv-city-kyiv-0p9rybe39lbhd'),
+  ('auto-incident-20221009-kyiv-oblast-kyiv-oblast-2hcfxpommlk4o'),
+  ('auto-incident-20230117-kyiv-oblast-kyiv-oblast-2a3zupgwc6vgn'),
+  ('auto-incident-20230118-kyiv-oblast-kyiv-oblast-0l6boydi98xq8'),
+  ('auto-incident-20230119-kyiv-city-kyiv-1mybes49k8oqa'),
+  ('auto-incident-20230917-kyiv-oblast-kyiv-oblast-3160i7td4jizl'),
+  ('auto-incident-20240810-kyiv-oblast-kyiv-oblast-13n39180rl92z'),
+  ('auto-incident-20240812-kyiv-oblast-kyiv-oblast-1q982027171s4'),
+  ('auto-incident-20250620-kyiv-city-kyiv-1sx1l7tqymgzd'),
+  ('auto-incident-20251024-kyiv-city-kyiv-30a5u7t7y5a21'),
+  ('auto-incident-20251027-kyiv-city-kyiv-1st3sn4vtr49q'),
+  ('auto-incident-20251127-kyiv-oblast-kyiv-oblast-1oebu50zjvc5v'),
+  ('auto-incident-20251128-kyiv-oblast-kyiv-oblast-1nqndc6dlabf9'),
+  ('auto-incident-20251226-kyiv-oblast-kyiv-oblast-1x21e3dbeb1jp'),
+  ('auto-incident-20260129-kyiv-oblast-kyiv-oblast-1t1d8n2inzskk'),
+  ('auto-incident-20260130-kyiv-oblast-kyiv-oblast-0bnsulelq7zzo'),
+  ('auto-incident-20260221-kyiv-oblast-boryspilskyi-raion-0rkenygmehckt'),
+  ('auto-incident-20260418-kyiv-city-kyiv'),
+  ('auto-incident-20260523-kyiv-city-kyiv'),
+  ('auto-incident-20260523-kyiv-oblast-bilotserkivskyi-raion'),
+  ('auto-incident-20260523-kyiv-oblast-boryspilskyi-raion'),
+  ('auto-incident-20260523-kyiv-oblast-brovarskyi-raion'),
+  ('auto-incident-20260523-kyiv-oblast-buchanskyi-raion'),
+  ('auto-incident-20260523-kyiv-oblast-fastivskyi-raion'),
+  ('auto-incident-20260523-kyiv-oblast-obukhivskyi-raion'),
+  ('auto-incident-20260523-kyiv-oblast-vyshhorodskyi-raion'),
+  ('auto-incident-20260704-kyiv-oblast-kyiv-oblast-0ovmzsb72em09'),
+  ('auto-incident-20260705-kyiv-oblast-kyiv-oblast'),
+  ('auto-incident-20261211-kyiv-city-kyiv-21hgoyrx83ep6'),
+  ('auto-incident-20260927-kyiv-oblast-vyshhorodskyi-raion-0pp1nm8aqkzh6'),
+  ('auto-incident-20260927-kyiv-oblast-vyshhorodskyi-raion-2q72ikzcfo6hb'),
+  ('auto-incident-20260927-kyiv-oblast-vyshhorodskyi-raion-1drvnccyitrxm'),
+  ('auto-incident-20260929-kyiv-oblast-vyshhorodskyi-raion-2u1v9kfbcpczo'),
+  ('auto-incident-20260929-kyiv-oblast-kyiv-oblast-1deze7y7knyzo'),
+  ('auto-incident-20260929-kyiv-oblast-kyiv-oblast-312mjorruym5d'),
+  ('auto-incident-20260929-kyiv-oblast-vyshhorodskyi-raion-174b0wj6b4mjt'),
+  ('auto-incident-20261122-kyiv-oblast-bilotserkivskyi-raion-1nhd9zi09jvsa'),
+  ('auto-incident-20261122-kyiv-oblast-boryspilskyi-raion-35lkbeaqwuw5b'),
+  ('auto-incident-20261122-kyiv-oblast-boryspilskyi-raion-0bpro3o7qy795');
 
 -- 3. Tolls of another place or day. Unknown is not zero.
-INSERT INTO correction_0025(external_id, action) VALUES
-  ('auto-attack-20240124-kyiv-city', 'unknown'),
-  ('auto-attack-20260929-kyiv-city', 'unknown'),
-  ('auto-attack-20261013-kyiv-oblast', 'unknown'),
-  ('auto-attack-20261016-kyiv-oblast', 'unknown'),
-  ('auto-attack-20261123-kyiv-oblast', 'unknown'),
-  ('auto-attack-20261124-kyiv-oblast', 'unknown'),
-  ('auto-attack-20261125-kyiv-city', 'unknown'),
-  ('auto-incident-20251129-kyiv-oblast-brovarskyi-raion-2i334ccaary6x', 'unknown'),
-  ('auto-incident-20260928-kyiv-oblast-kyiv-oblast-01bsvncltxom1', 'unknown'),
-  ('auto-incident-20260928-kyiv-oblast-kyiv-oblast-0pff6p0j1bi6w', 'unknown'),
-  ('auto-incident-20261013-kyiv-oblast-brovarskyi-raion-0i4r1r4ji9gat', 'unknown'),
-  ('auto-incident-20261013-kyiv-oblast-buchanskyi-raion-0a5zm0tif19m6', 'unknown'),
-  ('auto-incident-20261013-kyiv-oblast-kyiv-oblast-277n8og1pzjqi', 'unknown'),
-  ('auto-incident-20261020-kyiv-oblast-obukhivskyi-raion-3h8k3cnc0tut6', 'unknown'),
-  ('auto-incident-20261021-kyiv-oblast-fastivskyi-raion-3oj2mrxl0i6s2', 'unknown'),
-  ('auto-incident-20261021-kyiv-oblast-buchanskyi-raion-09l84x1swt2pe', 'unknown'),
-  ('auto-incident-20261121-kyiv-oblast-buchanskyi-raion-2cyw175beay9s', 'unknown'),
-  ('auto-incident-20261121-kyiv-oblast-bilotserkivskyi-raion-2cucovhysyimt', 'unknown'),
-  ('auto-incident-20260929-kyiv-oblast-kyiv-oblast-0mj3p3g457hsx', 'unknown'),
-  ('auto-incident-20260929-kyiv-oblast-kyiv-oblast-2b78mzjmkq5f2', 'unknown'),
-  ('auto-incident-20260927-kyiv-oblast-kyiv-oblast-3vl770sobr0hb', 'unknown'),
-  ('auto-incident-20260927-kyiv-oblast-kyiv-oblast-389w6sk9ypf3a', 'unknown'),
-  ('auto-incident-20261122-kyiv-oblast-buchanskyi-raion-1dq1yangmt0gs', 'unknown'),
-  ('auto-incident-20261123-kyiv-oblast-buchanskyi-raion-2i0pd2t6zyyqb', 'unknown'),
-  ('auto-incident-20261008-kyiv-oblast-buchanskyi-raion-2exqii0u47qro', 'unknown'),
-  ('auto-incident-20261022-kyiv-city-kyiv-1n71zm85ntex1', 'unknown'),
-  ('auto-incident-20261202-kyiv-oblast-kyiv-oblast-22v43dg55yn84', 'unknown'),
-  ('auto-incident-20261124-kyiv-oblast-kyiv-oblast-2m69j71oy0m07', 'unknown'),
-  ('auto-incident-20261202-kyiv-city-kyiv-28ahuut21wltb', 'unknown');
+INSERT INTO correction_0025_unknown(external_id) VALUES
+  ('auto-attack-20240124-kyiv-city'),
+  ('auto-attack-20260929-kyiv-city'),
+  ('auto-attack-20261013-kyiv-oblast'),
+  ('auto-attack-20261016-kyiv-oblast'),
+  ('auto-attack-20261123-kyiv-oblast'),
+  ('auto-attack-20261124-kyiv-oblast'),
+  ('auto-attack-20261125-kyiv-city'),
+  ('auto-incident-20251129-kyiv-oblast-brovarskyi-raion-2i334ccaary6x'),
+  ('auto-incident-20260928-kyiv-oblast-kyiv-oblast-01bsvncltxom1'),
+  ('auto-incident-20260928-kyiv-oblast-kyiv-oblast-0pff6p0j1bi6w'),
+  ('auto-incident-20261013-kyiv-oblast-brovarskyi-raion-0i4r1r4ji9gat'),
+  ('auto-incident-20261013-kyiv-oblast-buchanskyi-raion-0a5zm0tif19m6'),
+  ('auto-incident-20261013-kyiv-oblast-kyiv-oblast-277n8og1pzjqi'),
+  ('auto-incident-20261020-kyiv-oblast-obukhivskyi-raion-3h8k3cnc0tut6'),
+  ('auto-incident-20261021-kyiv-oblast-fastivskyi-raion-3oj2mrxl0i6s2'),
+  ('auto-incident-20261021-kyiv-oblast-buchanskyi-raion-09l84x1swt2pe'),
+  ('auto-incident-20261121-kyiv-oblast-buchanskyi-raion-2cyw175beay9s'),
+  ('auto-incident-20261121-kyiv-oblast-bilotserkivskyi-raion-2cucovhysyimt'),
+  ('auto-incident-20260929-kyiv-oblast-kyiv-oblast-0mj3p3g457hsx'),
+  ('auto-incident-20260929-kyiv-oblast-kyiv-oblast-2b78mzjmkq5f2'),
+  ('auto-incident-20260927-kyiv-oblast-kyiv-oblast-3vl770sobr0hb'),
+  ('auto-incident-20260927-kyiv-oblast-kyiv-oblast-389w6sk9ypf3a'),
+  ('auto-incident-20261122-kyiv-oblast-buchanskyi-raion-1dq1yangmt0gs'),
+  ('auto-incident-20261123-kyiv-oblast-buchanskyi-raion-2i0pd2t6zyyqb'),
+  ('auto-incident-20261008-kyiv-oblast-buchanskyi-raion-2exqii0u47qro'),
+  ('auto-incident-20261022-kyiv-city-kyiv-1n71zm85ntex1'),
+  ('auto-incident-20261202-kyiv-oblast-kyiv-oblast-22v43dg55yn84'),
+  ('auto-incident-20261124-kyiv-oblast-kyiv-oblast-2m69j71oy0m07'),
+  ('auto-incident-20261202-kyiv-city-kyiv-28ahuut21wltb');
 
 -- 4. 10 Oct 2026: the model wrote the number of injured people as killed.
-INSERT INTO correction_0025(external_id, action) VALUES
-  ('auto-incident-20261010-kyiv-oblast-buchanskyi-raion-05f3ulzg8cspk', 'injured-only'),
-  ('auto-incident-20261010-kyiv-oblast-obukhivskyi-raion-1uwp9tw030urg', 'injured-only'),
-  ('auto-incident-20261010-kyiv-oblast-boryspilskyi-raion-3uidc5gozew4s', 'injured-only'),
-  ('auto-incident-20261010-kyiv-oblast-buchanskyi-raion-2yckhu54m00eb', 'injured-only'),
-  ('auto-incident-20261010-kyiv-oblast-boryspilskyi-raion-1u646eyjkg4tc', 'injured-only'),
-  ('auto-incident-20261010-kyiv-oblast-kyiv-oblast-2iya414m760q1', 'injured-only'),
-  ('auto-incident-20261010-kyiv-oblast-obukhivskyi-raion-35nn8stiw9ij6', 'injured-only');
+INSERT INTO correction_0025_injured_only(external_id) VALUES
+  ('auto-incident-20261010-kyiv-oblast-buchanskyi-raion-05f3ulzg8cspk'),
+  ('auto-incident-20261010-kyiv-oblast-obukhivskyi-raion-1uwp9tw030urg'),
+  ('auto-incident-20261010-kyiv-oblast-boryspilskyi-raion-3uidc5gozew4s'),
+  ('auto-incident-20261010-kyiv-oblast-buchanskyi-raion-2yckhu54m00eb'),
+  ('auto-incident-20261010-kyiv-oblast-boryspilskyi-raion-1u646eyjkg4tc'),
+  ('auto-incident-20261010-kyiv-oblast-kyiv-oblast-2iya414m760q1'),
+  ('auto-incident-20261010-kyiv-oblast-obukhivskyi-raion-35nn8stiw9ij6');
 
 -- 5. Tolls frozen at the first report, or never read.
 CREATE TABLE correction_0025_toll (external_id TEXT PRIMARY KEY, killed INTEGER NOT NULL, injured INTEGER NOT NULL);
@@ -193,26 +199,30 @@ JOIN attack_sources s ON s.attack_id = moved.id
 WHERE target.external_id = 'auto-attack-20250617-kyiv-city';
 
 UPDATE incidents
-SET incident_date = '2025-06-17', attack_external_id = 'auto-attack-20250617-kyiv-city', updated_at = CURRENT_TIMESTAMP
+SET incident_date = '2025-06-17', updated_at = CURRENT_TIMESTAMP
 WHERE external_id = 'auto-incident-20250618-kyiv-city-solomianskyi-district-0uq0m5bn3ffij';
 
-DELETE FROM incidents WHERE external_id IN (SELECT external_id FROM correction_0025 WHERE action = 'remove');
-DELETE FROM attacks WHERE external_id IN (SELECT external_id FROM correction_0025 WHERE action = 'remove');
+UPDATE incidents
+SET attack_external_id = (SELECT a.external_id FROM attacks a WHERE a.attack_date = incidents.incident_date AND a.scope = incidents.scope)
+WHERE incident_date = '2025-06-17' AND scope = 'kyiv-city' AND external_id LIKE 'auto-incident-%';
+
+DELETE FROM incidents WHERE external_id IN (SELECT external_id FROM correction_0025_remove);
+DELETE FROM attacks WHERE external_id IN (SELECT external_id FROM correction_0025_remove);
 
 UPDATE attacks
 SET killed = 0, injured = 0, casualty_status = 'unknown', updated_at = CURRENT_TIMESTAMP
-WHERE external_id IN (SELECT external_id FROM correction_0025 WHERE action = 'unknown');
+WHERE external_id IN (SELECT external_id FROM correction_0025_unknown);
 
 UPDATE incident_updates
 SET killed = NULL, injured = NULL
 WHERE incident_id IN (
-  SELECT i.id FROM incidents i JOIN correction_0025 c ON c.external_id = i.external_id WHERE c.action = 'unknown'
+  SELECT i.id FROM incidents i JOIN correction_0025_unknown c ON c.external_id = i.external_id
 );
 
 UPDATE incident_updates
 SET injured = MAX(killed, injured), killed = 0
 WHERE incident_id IN (
-  SELECT i.id FROM incidents i JOIN correction_0025 c ON c.external_id = i.external_id WHERE c.action = 'injured-only'
+  SELECT i.id FROM incidents i JOIN correction_0025_injured_only c ON c.external_id = i.external_id
 );
 
 UPDATE attacks
@@ -254,7 +264,10 @@ JOIN source_items si ON si.content_hash = 'review-0025:' || c.url;
 
 DROP TABLE correction_0025_source;
 DROP TABLE correction_0025_toll;
-DROP TABLE correction_0025;
+DROP VIEW correction_0025;
+DROP TABLE correction_0025_remove;
+DROP TABLE correction_0025_unknown;
+DROP TABLE correction_0025_injured_only;
 
 -- 7. Historical research returned no findings for every date from 25 Nov, even
 --    for 2 Dec 2026, because the site menu filled the text limit. Run the

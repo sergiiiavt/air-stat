@@ -979,8 +979,9 @@ async function discoverCandidates(
   // A date leaves that window after seven days; the feeds still page back that
   // far, and media articles alone rarely name every district.
   const telegramReachable = recent || from >= addDays(kyivDate(), -TELEGRAM_HISTORY_DAYS);
+  const telegramTo = recent ? to : nextDay;
   const kyivTelegramPromise = telegramReachable
-    ? fetchKyivOfficialTelegram(from, recent ? to : nextDay, perSourceLimit, maxTextChars)
+    ? fetchKyivOfficialTelegram(from, telegramTo, perSourceLimit, maxTextChars)
     : Promise.resolve([] as Candidate[]);
 
   const [kodaResult, kyivCityResult, suspilneResult, pravdaResult, gdeltResult, kyivTelegramResult] =

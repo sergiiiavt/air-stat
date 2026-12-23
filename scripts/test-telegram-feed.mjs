@@ -49,7 +49,8 @@ if (hydrateStart < 0 || hydrateFetch < 0 || googleGuard < 0 || googleGuard > hyd
 }
 for (const required of [
   "KYIV_OFFICIAL_TELEGRAM_CHANNELS = ['VA_Kyiv', 'vitaliy_klitschko']",
-  'fetchKyivOfficialTelegram(from, recent ? to : nextDay, perSourceLimit, maxTextChars)',
+  'const telegramTo = recent ? to : nextDay;',
+  'fetchKyivOfficialTelegram(from, telegramTo, perSourceLimit, maxTextChars)',
   'kyivTelegramCandidates,',
 ]) {
   if (!research.includes(required)) throw new Error(`automated-research.ts no longer contains ${required}`);
