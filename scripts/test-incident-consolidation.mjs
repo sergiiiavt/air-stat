@@ -140,6 +140,7 @@ assert.equal(statedEventDate('2026-09-29', [`${byline}Увечері 29 вере
 assert.equal(statedEventDate('2026-09-29', [`${byline}Росіяни атакували Київщину.`]), '2026-09-29', 'the byline is not the event date');
 assert.equal(statedEventDate('2026-12-02', ['День жалоби за загиблими 2 та 3 грудня. Вранці 3 грудня тривога.']), '2026-12-02');
 assert.equal(statedEventDate('2022-03-12', ['11 березня була організована евакуація.']), '2022-03-12', 'not the time of a strike');
+assert.equal(statedEventDate('2026-12-02', ['Внаслідок російської атаки 3 грудня у Фастівському районі загинула людина.']), '2026-12-03');
 assert.deepEqual(statedDates('Вночі 31 грудня', '2027-01-01'), ['2026-12-31']);
 
 assert.equal(consequenceReports([
@@ -213,6 +214,10 @@ try {
   addAttack('auto-attack-20261111-kyiv-oblast', 2, 2);
   addAttack('auto-attack-20261112-kyiv-oblast', 2, 2);
   addIncident('auto-incident-20261112-kyiv-oblast-kyiv-oblast-1mny8be6d1mhu', '2026-11-12', 'kyiv-oblast', 'Kyiv Oblast', 'two firefighters killed', [2, 2], ['https://y']);
+  addAttack('auto-attack-20261125-kyiv-city', 0, 4);
+  addAttack('auto-attack-20261126-kyiv-city', 0, 7);
+  addAttack('auto-attack-20261202-kyiv-oblast', 1, 10);
+  addIncident('auto-incident-20261202-kyiv-oblast-fastivskyi-raion-23k45jmi8lu5j', '2026-12-02', 'kyiv-oblast', 'Fastivskyi raion', 'civilian casualties', [1, 10], ['https://www.pravda.com.ua/news/2026/12/03/8065829/']);
   for (const file of migrations.filter((f) => f >= correction)) apply(file);
 
   const DB = { prepare(sql) {
@@ -247,6 +252,9 @@ try {
   assert.deepEqual([injuredOnly.incidents[0].killed, injuredOnly.incidents[0].injured], [0, 2]);
   const yahotyn = await range('2026-11-11', '2026-11-12');
   assert.deepEqual([yahotyn.stats.killed, yahotyn.incidents[0].date], [2, '2026-11-11'], 'the date stated in the article');
+  assert.equal((await range('2026-11-25', '2026-11-26')).stats.injured, 7, 'one strike across midnight');
+  const second = await range('2026-12-02', '2026-12-02', 'kyiv-oblast');
+  assert.deepEqual([second.stats.killed, second.stats.injured, second.stats.incidentCount], [1, 3, 0], 'the toll of 3 December stays there');
   const december = await range('2026-12-01', '2026-12-01');
   assert.deepEqual([december.stats.killed, december.stats.injured], [5, 64]);
   const archived = db.prepare("SELECT record_json FROM research_correction_archive WHERE external_id = 'auto-attack-20250618-kyiv-city'").get();
@@ -296,6 +304,24 @@ try {
   assert.deepEqual([kyiv.killed, kyiv.injured], [7, 5], 'a stated higher toll replaces the first report');
   await scan([[finding({ attackKilled: 90, incidentKey: 'kindergarten-3', incidentSummary: 'kindergarten damaged' })]]);
   assert.equal(db.prepare('SELECT killed FROM attacks WHERE attack_date = ?').get(today).killed, 7, 'an unstated toll is ignored');
+
+  // A historical search reads the next day's articles; their strikes stay there.
+  const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const history = async () => {
+    db.exec("UPDATE automated_research_days SET status = 'done'; DELETE FROM ingestion_state WHERE key = 'automated_backfill_last_started'");
+    db.prepare("INSERT OR REPLACE INTO automated_research_days(event_date, status) VALUES (?, 'pending')").run(yesterday);
+    env.AI = { run: async () => ({ response: { findings: [finding({ eventDate: yesterday, incidentKey: 'night', incidentSummary: 'kindergarten damaged' })] } }) };
+    await research.runNativeBackfill(env);
+    const run = db.prepare('SELECT * FROM automated_research_runs ORDER BY id DESC LIMIT 1').get();
+    assert.deepEqual([run.kind, run.target_date, run.status], ['backfill', yesterday, 'success'], run.error_message);
+    return db.prepare('SELECT COUNT(*) AS n FROM attacks WHERE attack_date = ?').get(yesterday).n;
+  };
+  const cite = db.prepare(`INSERT OR IGNORE INTO attack_sources(attack_id, source_item_id)
+    SELECT a.id, si.id FROM attacks a, source_items si WHERE a.attack_date = ?`);
+  cite.run(today);
+  assert.equal(await history(), 0, 'the next day already cites the article');
+  db.prepare('DELETE FROM attack_sources WHERE attack_id IN (SELECT id FROM attacks WHERE attack_date = ?)').run(today);
+  assert.equal(await history(), 1, 'an article nobody cites is stored');
 
   const quiet = await scan([[]]);
   assert.match(quiet.error_message, /No findings although \d+ source/, 'a suspicious empty extraction is recorded');

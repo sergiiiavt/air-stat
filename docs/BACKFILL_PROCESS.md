@@ -51,7 +51,7 @@ Dates that have just left the recent window (up to nine days old) also read the 
 
 The extraction model receives only code-selected candidates. It cannot invent a source URL: output references candidates by integer index and runtime validation rejects indexes outside that set.
 
-Each historical candidate is read up to 2,200 characters. Until 23 Dec 2026 the text of an Ukrainska Pravda page started at the browser title, so the site menu filled most of that limit and every historical search from 25 Nov returned nothing; earlier years were searched with the same defect. `shared/article-evidence.mjs` now starts at the article's own headline and stops before the background section ("Що передувало"), whose tolls belong to earlier dates. Migration 0025 requeued the empty dates from 24 Sep to 16 Dec 2026.
+Each historical candidate is read up to 2,200 characters. Until 23 Dec 2026 the text of an Ukrainska Pravda page started at the browser title, so the site menu filled most of that limit and every historical search from 25 Nov returned nothing; earlier years were searched with the same defect. `shared/article-evidence.mjs` now starts at the article's own headline and stops before the background section ("Що передувало"), whose tolls belong to earlier dates. A finding whose articles the next day's attack already cites is skipped. Migration 0025 requeued the empty dates from 24 Sep to 16 Dec 2026.
 
 ## Recent/daily search
 

@@ -87,3 +87,13 @@ Found while checking production after migration 0025.
 
 The collector now compares the model's date with the date the article states (`shared/stated-event-date.mjs`).
 
+## 2026-12-23 — migration 0027
+
+Found when the repeated historical search of 24 Sep – 16 Dec 2026 finished.
+
+- **2 Dec 2026, oblast: 1 / 3, not 1 / 10.** The ten injured in Fastiv district belong to 3 December ("Внаслідок російської атаки 3 грудня"): https://www.pravda.com.ua/news/2026/12/03/8065829/. For 2 December: https://koda.gov.ua/na-kyyivshhyni-vnaslidok-vorozhoyi-ataky-zagynula-lyudyna-shhe-troye-distaly-poranennya/
+- **25 and 26 Nov 2026, city: one strike, seven injured.** It began late on 25 November and the alert ended after midnight; it was counted as four and seven: https://www.pravda.com.ua/news/2026/11/26/8064717/. The seven are now on 25 November, which replaces the decision in migration 0025.
+- **30 Nov, 9 Dec and 10 Dec 2026.** Strikes of 1, 10 and 11 December stored a day early as well: https://koda.gov.ua/u-vyshgorodskomu-rajoni-vnaslidok-vorozhoyi-ataky-zagynuv-cholovik/ , https://www.pravda.com.ua/news/2026/12/10/8067171/ , https://www.pravda.com.ua/news/2026/12/11/8067205/
+
+A historical search now skips an event whose articles are already cited by the next day's attack.
+
