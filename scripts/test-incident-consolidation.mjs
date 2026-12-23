@@ -13,6 +13,7 @@ import {
 } from '../shared/incident-consolidation.mjs';
 import { consequenceReports, supportsHigherToll } from '../shared/finding-evidence.mjs';
 import { applyStatedTollPolicy, statesDeaths, statesInjuries, supportedToll } from '../shared/stated-toll.mjs';
+import { statedDates, statedEventDate } from '../shared/stated-event-date.mjs';
 import { namesSensitiveLocation, publicIncidentSummary } from '../shared/location-safety.mjs';
 
 const ids = Array.from({ length: 200 }, (_, index) => `auto-incident-${index}`)[Symbol.iterator]();
@@ -132,6 +133,15 @@ const checked = applyStatedTollPolicy({
 }, [{ title: 'Київ', text: 'Загинула жінка.' }, { title: '2 загиблих, 7 поранених', text: '', discoveryOnly: true }]);
 assert.deepEqual([checked.attackKilled, checked.attackCasualtyStatus, checked.incidentKilled], [null, 'unknown', 1]);
 
+// --- The article's own date wins over the model's (29 Sep 2026, Vyshhorod).
+const byline = 'Ольга Глущенко — 30 вересня, 05:04 ';
+assert.equal(statedEventDate('2026-09-29', [`${byline}У ніч на середу, 30 вересня, загинула дитина.`]), '2026-09-30');
+assert.equal(statedEventDate('2026-09-29', [`${byline}Увечері 29 вересня та в ніч на 30 вересня атакували Київ.`]), '2026-09-29');
+assert.equal(statedEventDate('2026-09-29', [`${byline}Росіяни атакували Київщину.`]), '2026-09-29', 'the byline is not the event date');
+assert.equal(statedEventDate('2026-12-02', ['День жалоби за загиблими 2 та 3 грудня. Вранці 3 грудня тривога.']), '2026-12-02');
+assert.equal(statedEventDate('2022-03-12', ['11 березня була організована евакуація.']), '2022-03-12', 'not the time of a strike');
+assert.deepEqual(statedDates('Вночі 31 грудня', '2027-01-01'), ['2026-12-31']);
+
 assert.equal(consequenceReports([
   { title: '', text: 'У Дарницькому районі уламки впали на дорогу.' },
   { title: '', text: 'Повітряна тривога. Дарницький район без опалення.' },
@@ -200,6 +210,9 @@ try {
   addIncident('auto-incident-x1', '2026-11-22', 'kyiv-oblast', 'Vyshhorodskyi raion', 'residential building hit', [11, 7], ['https://up23']);
   addIncident('auto-incident-x2', '2026-11-23', 'kyiv-oblast', 'Vyshhorodskyi raion', 'strike on a residential building', [11, 7], ['https://up23']);
   addIncident('auto-incident-x3', '2026-11-23', 'kyiv-oblast', 'Obukhivskyi raion', 'Darnytskyi bridge damaged', null, ['https://up24']);
+  addAttack('auto-attack-20261111-kyiv-oblast', 2, 2);
+  addAttack('auto-attack-20261112-kyiv-oblast', 2, 2);
+  addIncident('auto-incident-20261112-kyiv-oblast-kyiv-oblast-1mny8be6d1mhu', '2026-11-12', 'kyiv-oblast', 'Kyiv Oblast', 'two firefighters killed', [2, 2], ['https://y']);
   for (const file of migrations.filter((f) => f >= correction)) apply(file);
 
   const DB = { prepare(sql) {
@@ -232,12 +245,14 @@ try {
   const injuredOnly = await range('2026-10-10', '2026-10-10');
   assert.deepEqual([injuredOnly.stats.killed, injuredOnly.stats.injured], [0, 4], 'injured people were counted as killed');
   assert.deepEqual([injuredOnly.incidents[0].killed, injuredOnly.incidents[0].injured], [0, 2]);
+  const yahotyn = await range('2026-11-11', '2026-11-12');
+  assert.deepEqual([yahotyn.stats.killed, yahotyn.incidents[0].date], [2, '2026-11-11'], 'the date stated in the article');
   const december = await range('2026-12-01', '2026-12-01');
   assert.deepEqual([december.stats.killed, december.stats.injured], [5, 64]);
   const archived = db.prepare("SELECT record_json FROM research_correction_archive WHERE external_id = 'auto-attack-20250618-kyiv-city'").get();
   assert.equal(JSON.parse(archived.record_json).killed, 28, 'a removed row can be restored');
   assert.equal(db.prepare("SELECT COUNT(*) n FROM attack_sources x JOIN attacks a ON a.id = x.attack_id WHERE a.external_id = 'auto-attack-20261201-kyiv-city'").get().n, 1);
-  assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE 'correction_0025%'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE 'correction_00%'").get().n, 0);
 
   // Two hourly scans describe one event with different words and keys.
   const research = await import(pathToFileURL(join(dir, 'worker/automated-research.mjs')));

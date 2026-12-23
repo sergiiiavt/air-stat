@@ -29,6 +29,7 @@ import {
   supportsHigherToll,
 } from '../shared/finding-evidence.mjs';
 import { applyStatedTollPolicy } from '../shared/stated-toll.mjs';
+import { statedEventDate } from '../shared/stated-event-date.mjs';
 
 interface Candidate {
   url: string;
@@ -1434,9 +1435,21 @@ async function extractFindings(
         `retry rather than silently losing incidents; sample=${sample}`,
     );
   }
-  return results.flatMap((result) =>
-    'finding' in result
-      ? [applyStatedTollPolicy(applyHeadlineOnlyPolicy(result.finding, candidates), candidates)] : []);
+  return results.flatMap((result) => {
+    if (!('finding' in result)) return [];
+    const eventDate = statedEventDate(result.finding.eventDate, articleTexts(result.finding, candidates));
+    // A historical job stores its own date only; the stated date has its own job.
+    if (eventDate > targetDate || (kind === 'backfill' && eventDate !== targetDate)) return [];
+    const dated = { ...result.finding, eventDate };
+    return [applyStatedTollPolicy(applyHeadlineOnlyPolicy(dated, candidates), candidates)];
+  });
+}
+
+/** Text of the articles behind a finding; a headline alone is not one. */
+function articleTexts(finding: Finding, candidates: Candidate[]) {
+  return finding.sourceIndexes.map((index) => candidates[index])
+    .filter((candidate) => !candidate.discoveryOnly)
+    .map((candidate) => `${candidate.title}\n${candidate.text}`);
 }
 
 /**
