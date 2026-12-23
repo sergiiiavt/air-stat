@@ -130,7 +130,7 @@ try {
   }
   assert.ok(compared >= 10, 'compared at least ten days');
 
-  // IndexNow: every attempt is recorded; success marks the Kyiv day; failures retry after an hour.
+  // IndexNow: every attempt is recorded; success marks the Kyiv day; failures back off and change engine.
   const seo = await import(pathToFileURL(join(dir, 'worker/seo.mjs')));
   const state = (key) => db.prepare('SELECT value FROM ingestion_state WHERE key = ?').get(key)?.value ?? null;
   const realFetch = globalThis.fetch;
@@ -155,9 +155,18 @@ try {
     assert.deepEqual(await seo.maybeSubmitIndexNow(env), { skipped: 'recent-attempt' }, 'no retry within the hour');
 
     db.prepare("UPDATE ingestion_state SET value = json_set(value, '$.at', '2000-01-01T00:00:00.000Z') WHERE key = 'seo_indexnow_last_attempt'").run();
+    globalThis.fetch = async (url) => { sent.push({ url: String(url) }); return new Response('TooManyRequests', { status: 429 }); };
+    await seo.maybeSubmitIndexNow(env);
+    assert.notEqual(new URL(sent[1].url).host, new URL(sent[0].url).host, 'a failure moves on to the next engine');
+    const aged = (minutes) => db.prepare("UPDATE ingestion_state SET value = json_set(value, '$.at', ?) WHERE key = 'seo_indexnow_last_attempt'")
+      .run(new Date(Date.now() - minutes * 60_000).toISOString());
+    aged(60);
+    assert.deepEqual(await seo.maybeSubmitIndexNow(env), { skipped: 'recent-attempt' }, 'the delay doubles after a second failure');
+    aged(120);
     globalThis.fetch = async () => new Response('', { status: 202 });
     const ok = await seo.maybeSubmitIndexNow(env);
     assert.equal(ok.status, 202);
+    assert.equal(JSON.parse(state('seo_indexnow_last_attempt')).failures, 0);
     assert.equal(state('seo_indexnow_submitted_on'), today);
     assert.deepEqual(await seo.maybeSubmitIndexNow(env), { skipped: 'already-submitted' });
 
