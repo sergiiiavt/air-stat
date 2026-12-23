@@ -49,9 +49,6 @@ const copy = {
     historical: 'Historical collection',
     historicalComplete: 'Historical backfill complete',
     historicalIncomplete: 'Historical backfill still incomplete',
-    historicalReview: 'Historical collection finished; some dates need review',
-    historicalHelpReview:
-      'Every date in the queue has been processed. Dates without discoverable sources are listed below for manual review.',
     historicalHelpComplete:
       'Historical queue is complete. Detailed date and run records remain available below.',
     historicalHelpIncomplete:
@@ -102,9 +99,6 @@ const copy = {
     historical: 'Історичний збір',
     historicalComplete: 'Історичний backfill завершено',
     historicalIncomplete: 'Історичний backfill ще не завершено',
-    historicalReview: 'Історичний збір завершено, деякі дати потребують перевірки',
-    historicalHelpReview:
-      'Усі дати черги опрацьовано. Дати, для яких не знайдено джерел, наведено нижче для ручної перевірки.',
     historicalHelpComplete:
       'Історична черга завершена. Детальні дати та запуски доступні нижче.',
     historicalHelpIncomplete:
@@ -175,6 +169,14 @@ function dailyStatusLabel(language: Language, status: DailyDay['status']) {
   }[status];
 }
 
+/** Shown when every queued date was processed and only parked dates remain. */
+const REVIEW_ONLY = {
+  en: ['Historical collection finished; some dates need review',
+    'Every queued date has been processed. Dates without discoverable sources are listed below for manual review.'],
+  uk: ['Історичний збір завершено, деякі дати потребують перевірки',
+    'Усі дати черги опрацьовано. Дати, для яких не знайдено джерел, наведено нижче для ручної перевірки.'],
+} as const;
+
 export default function ProgressPage() {
   const [language, setLanguage] = useState<Language>(() => detectLanguage());
   const [theme, setTheme] = useState<Theme>(() => detectTheme());
@@ -237,9 +239,14 @@ export default function ProgressPage() {
   const activeRuns = status?.researchPipeline?.recentRunningCount ?? 0;
   const pipelineState = activeRuns > 0 ? t.running : t.idle;
   const historicalComplete = backfill?.pipelineStatus === 'complete';
-  const historicalReviewOnly = !historicalComplete && Boolean(backfill) &&
-    (backfill?.pending ?? 0) + (backfill?.in_progress ?? 0) + (backfill?.retry ?? 0) === 0 &&
-    (backfill?.needs_review ?? 0) > 0;
+  const unfinished = backfill ? backfill.pending + backfill.in_progress + backfill.retry : 0;
+  let [historicalTitle, historicalHelp]: readonly string[] =
+    [t.historicalIncomplete, t.historicalHelpIncomplete];
+  if (historicalComplete) {
+    [historicalTitle, historicalHelp] = [t.historicalComplete, t.historicalHelpComplete];
+  } else if (backfill && unfinished === 0 && backfill.needs_review > 0) {
+    [historicalTitle, historicalHelp] = REVIEW_ONLY[language];
+  }
   const historicalRemaining = backfill ? Math.max(0, backfill.total - backfill.completed) : 0;
 
   return (
@@ -403,8 +410,8 @@ export default function ProgressPage() {
             <section className={`historical-summary ${historicalComplete ? '' : 'historical-summary--warning'}`}>
               <div>
                 <span className="historical-eyebrow">{t.historical}</span>
-                <h2>{historicalComplete ? t.historicalComplete : historicalReviewOnly ? t.historicalReview : t.historicalIncomplete}</h2>
-                <p>{historicalComplete ? t.historicalHelpComplete : historicalReviewOnly ? t.historicalHelpReview : t.historicalHelpIncomplete}</p>
+                <h2>{historicalTitle}</h2>
+                <p>{historicalHelp}</p>
               </div>
               <div className="historical-metrics">
                 <div>

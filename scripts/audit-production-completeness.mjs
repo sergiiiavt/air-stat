@@ -173,7 +173,7 @@ function selfTest(){
   const ok=evaluate('2026-09-28',{stats:{alertCount:1,attackCount:1,incidentCount:1},incidents:[{id:'i1',scope:'kyiv-city',district:'Solomianskyi district',sources:[{}]}]},p,{pravdaDirect:true,googleNews:true});assert.equal(ok.status,'verified');
   const gap=evaluate('2026-09-28',{stats:{alertCount:1,attackCount:1,incidentCount:0},incidents:[]},p,{pravdaDirect:true,googleNews:true});assert.equal(gap.status,'missing');
   const down=unavailable('2026-09-28',new Error('HTTP 500'));assert.equal(down.status,'review');
-  assert.doesNotThrow(()=>assertProductionReachable([down,...Array(30).fill(ok)]));
+  assert.doesNotThrow(()=>assertProductionReachable([down,...new Array(30).fill(ok)]));
   assert.throws(()=>assertProductionReachable([down,down,ok]),/2 of 3 days/);
   console.log('Completeness audit self-test passed.');
 }
