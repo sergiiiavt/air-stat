@@ -1,6 +1,8 @@
 import { VERIFIED_BALLISTIC_EVENTS, explicitlyBallisticResearch, mergeBallisticEvidence } from '../shared/ballistic-catalog.mjs';
 import { areaKey, canonicalAreaName } from '../shared/area-identity.mjs';
 import { campaignHealth } from '../shared/campaign-health.mjs';
+import { CARRY_OVER_WINDOW_DAYS, consolidateIncidents, dayCasualties, shiftDate, withoutRepeatedTolls } from '../shared/incident-consolidation.mjs';
+import { publicIncidentSummary } from '../shared/location-safety.mjs';
 import {
   alertLevelFromCauses, dailyAlertLevelSeconds, LEVEL_OBSERVATION_TTL_MS,
   normalizeKyivEvents, parseKyivTimestamp, partitionAlertWindows, type AlertLevel,
@@ -2270,11 +2272,27 @@ async function apiStatus(env: Env) {
     },
     researchBackfill,
     researchArchive,
+    // Workers logs are not persisted, so the last search-engine submission is
+    // readable here instead of only in D1.
+    indexNow: {
+      submittedOn: await stateGet(env, 'seo_indexnow_submitted_on'),
+      lastAttempt: parseIndexNowAttempt(await stateGet(env, 'seo_indexnow_last_attempt')),
+    },
     latestRun,
     latestRuns: latestRuns.results,
   });
 }
 
+
+function parseIndexNowAttempt(value: string | null) {
+  if (!value) return null;
+  try {
+    const attempt = JSON.parse(value) as { at?: string; status?: number | string; urls?: number };
+    return { at: attempt.at ?? null, status: attempt.status ?? null, urls: attempt.urls ?? null };
+  } catch {
+    return null;
+  }
+}
 
 // Paginated historical drill-down: the summary endpoint remains lightweight.
 async function apiHistoryProgress(env: Env, url: URL) {
@@ -2671,7 +2689,10 @@ async function apiRange(env: Env, url: URL) {
        WHERE i.incident_date >= ? AND i.incident_date <= ?
        ${scope === 'both' ? '' : 'AND i.scope = ?'}
        ORDER BY i.incident_date DESC, COALESCE(i.occurred_at, i.created_at) DESC`,
-    ).bind(from, to, ...scopeBindings).all<{
+    // Neighbouring days let a report stored a day late join its real event.
+    ).bind(
+      shiftDate(from, -CARRY_OVER_WINDOW_DAYS), shiftDate(to, CARRY_OVER_WINDOW_DAYS), ...scopeBindings,
+    ).all<{
       id: number;
       external_id: string | null;
       attack_external_id: string | null;
@@ -2700,13 +2721,17 @@ async function apiRange(env: Env, url: URL) {
       damaged_objects_json: string;
     }>(),
     env.DB.prepare(
-      `SELECT external_id, attack_date, scope, killed, injured
+      `SELECT external_id, attack_date, scope, killed, injured, casualty_status,
+              (SELECT json_group_array(DISTINCT si.url)
+               FROM attack_sources x JOIN source_items si ON si.id = x.source_item_id
+               WHERE x.attack_id = attacks.id) AS urls_json
        FROM attacks
        WHERE attack_date >= ? AND attack_date <= ?
-         AND casualty_status <> 'unknown'
        ${scope === 'both' ? '' : 'AND scope = ?'}
        ORDER BY attack_date DESC`,
-    ).bind(from, to, ...scopeBindings).all<{
+    ).bind(shiftDate(from, -CARRY_OVER_WINDOW_DAYS), to, ...scopeBindings).all<{
+      urls_json: string;
+      casualty_status: string;
       external_id: string;
       attack_date: string;
       scope: Scope;
@@ -2764,7 +2789,9 @@ async function apiRange(env: Env, url: URL) {
     incidentRows.results.map((row) => Number(row.id)),
   );
 
-  const incidents = incidentRows.results.map((row) => ({
+  // Repeated scans stored one event several times under different wording. Rows
+  // stay as evidence; every published count and toll uses one record per event.
+  const incidents = consolidateIncidents(incidentRows.results.map((row) => ({
     id: row.external_id ?? String(row.id),
     attackId: row.attack_external_id,
     date: row.incident_date,
@@ -2795,7 +2822,10 @@ async function apiRange(env: Env, url: URL) {
     verification: row.verification,
     confidence: row.confidence,
     sources: sourceMap.get(Number(row.id)) ?? [],
-  }));
+  })))
+    .filter((incident) => incident.date >= from && incident.date <= to)
+    .map((incident) => (incident.id.startsWith('auto-')
+      ? { ...incident, summary: publicIncidentSummary(incident.summary) } : incident));
 
   const areaMap = new Map<
     string,
@@ -2842,33 +2872,32 @@ async function apiRange(env: Env, url: URL) {
   }
 
   const attackCasualtiesByDay = new Map<string, { killed: number; injured: number }>();
-  for (const attack of attackRows.results) {
-    const key = `${attack.attack_date}:${attack.scope}`;
+  const attacks = withoutRepeatedTolls(attackRows.results
+    .filter((row) => row.casualty_status !== 'unknown').map((row) => ({
+    date: row.attack_date, scope: row.scope, killed: Number(row.killed), injured: Number(row.injured),
+    urls: JSON.parse(row.urls_json || '[]') as string[],
+  }))).filter((attack) => attack.date >= from);
+  for (const attack of attacks) {
+    const key = `${attack.date}:${attack.scope}`;
     const current = attackCasualtiesByDay.get(key) ?? { killed: 0, injured: 0 };
     current.killed += Number(attack.killed);
     current.injured += Number(attack.injured);
     attackCasualtiesByDay.set(key, current);
   }
 
-  const incidentCasualtiesByDay = new Map<string, { killed: number; injured: number }>();
+  const incidentsByDay = new Map<string, typeof incidents>();
   for (const incident of incidents) {
     const key = `${incident.date}:${incident.scope}`;
-    const current = incidentCasualtiesByDay.get(key) ?? { killed: 0, injured: 0 };
-    current.killed += incident.killed;
-    current.injured += incident.injured;
-    incidentCasualtiesByDay.set(key, current);
+    const bucket = incidentsByDay.get(key);
+    if (bucket) bucket.push(incident); else incidentsByDay.set(key, [incident]);
   }
-
-  const casualtyKeys = new Set([
-    ...attackCasualtiesByDay.keys(),
-    ...incidentCasualtiesByDay.keys(),
-  ]);
+  const casualtiesByDay = new Map(
+    [...new Set([...attackCasualtiesByDay.keys(), ...incidentsByDay.keys()])]
+      .map((key) => [key, dayCasualties(attackCasualtiesByDay.get(key), incidentsByDay.get(key) ?? [])] as const),
+  );
   let killed = 0;
   let injured = 0;
-  for (const key of casualtyKeys) {
-    const casualties =
-      attackCasualtiesByDay.get(key) ?? incidentCasualtiesByDay.get(key);
-    if (!casualties) continue;
+  for (const casualties of casualtiesByDay.values()) {
     killed += casualties.killed;
     injured += casualties.injured;
   }
@@ -2896,7 +2925,8 @@ async function apiRange(env: Env, url: URL) {
       alertCount,
       alertSeconds,
       alertLevelSeconds,
-      attackCount: attackRows.results.length,
+      // An attack with an unknown toll is still an attack.
+      attackCount: attackRows.results.filter((row) => row.attack_date >= from).length,
       incidentCount: incidents.length,
       killed,
       injured,
@@ -2905,17 +2935,16 @@ async function apiRange(env: Env, url: URL) {
     days: rangeDays.map((row) => {
       const key = `${row.date}:${row.scope}`;
       const level = levelsByDay.get(key) ?? { yellow: 0, red: 0, unknown: 0 };
-      const casualties =
-        attackCasualtiesByDay.get(key) ?? incidentCasualtiesByDay.get(key);
+      const casualties = casualtiesByDay.get(key);
       return {
         date: row.date,
         scope: row.scope,
         alertCount: Number(row.alert_count),
         alertSeconds: level.yellow + level.red + level.unknown,
         alertLevelSeconds: { yellow: level.yellow, red: level.red, unknown: level.unknown },
-        incidentCount: Number(row.incident_count),
-        killed: casualties?.killed ?? Number(row.killed),
-        injured: casualties?.injured ?? Number(row.injured),
+        incidentCount: incidentsByDay.get(key)?.length ?? 0,
+        killed: casualties?.killed ?? 0,
+        injured: casualties?.injured ?? 0,
       };
     }),
     alertWindows,

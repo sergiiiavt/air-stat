@@ -48,7 +48,7 @@ assert.match(worker, /suspilneCandidates\.length \+ pravdaCandidates\.length/,
   'Independent source counts must be explicitly included in fallback calculation');
 assert.match(worker, /currentPublicationDay && suspilneResult\.status === 'fulfilled'/,
   'Skipped homepage scans must not count as healthy historical news discovery');
-assert.match(worker, /LIMIT 2`/, 'Evidence match must detect ambiguity');
+assert.match(worker, /matchingIncident\(\{/, 'New findings must be matched to stored incidents before insert');
 assert.match(entry, /summarizeDailyResearchCoverage\(result\.results, date, 1\)/,
   'Progress must not claim a daily scan covered seven other publication dates');
 assert.ok(smoke.includes("pipeline?.recentLastRun?.status === 'error'"),
