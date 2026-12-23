@@ -254,7 +254,8 @@ try {
   assert.deepEqual([yahotyn.stats.killed, yahotyn.incidents[0].date], [2, '2026-11-11'], 'the date stated in the article');
   assert.equal((await range('2026-11-25', '2026-11-26')).stats.injured, 7, 'one strike across midnight');
   const second = await range('2026-12-02', '2026-12-02', 'kyiv-oblast');
-  assert.deepEqual([second.stats.killed, second.stats.injured, second.stats.incidentCount], [1, 3, 0], 'the toll of 3 December stays there');
+  assert.deepEqual([second.stats.killed, second.stats.injured, second.stats.incidentCount], [1, 5, 0], 'the toll of 3 December stays there');
+  assert.equal((await range('2026-10-03', '2026-10-03', 'kyiv-city')).stats.attackCount, 1, 'the missing attack is added');
   const december = await range('2026-12-01', '2026-12-01');
   assert.deepEqual([december.stats.killed, december.stats.injured], [5, 64]);
   const archived = db.prepare("SELECT record_json FROM research_correction_archive WHERE external_id = 'auto-attack-20250618-kyiv-city'").get();
