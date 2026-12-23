@@ -1630,6 +1630,31 @@ async function tollReportedForEarlierDay(
   return row !== null;
 }
 
+/**
+ * Findings of a historical date without those whose articles the next day's
+ * attack already cites. A historical search reads the next morning's articles,
+ * and the model books their strikes under the searched date as well (2 Dec
+ * 2026 received the toll of 3 December).
+ */
+async function withoutNextDayEvents(
+  env: AutomatedResearchEnv,
+  targetDate: string,
+  findings: Finding[],
+  candidates: Candidate[],
+) {
+  if (!findings.length) return findings;
+  const cited = await env.DB.prepare(
+    `SELECT DISTINCT a.scope, si.url
+     FROM attacks a
+     JOIN attack_sources x ON x.attack_id = a.id
+     JOIN source_items si ON si.id = x.source_item_id
+     WHERE a.attack_date = ?`,
+  ).bind(addDays(targetDate, 1)).all<{ scope: Scope; url: string }>();
+  const nextDay = new Set(cited.results.map((row) => `${row.scope} ${row.url}`));
+  return findings.filter((finding) => finding.sourceIndexes
+    .some((index) => !nextDay.has(`${finding.scope} ${candidates[index].url}`)));
+}
+
 async function persistFindings(
   env: AutomatedResearchEnv,
   findings: Finding[],
@@ -2115,13 +2140,16 @@ async function researchWindow(
     kind === 'daily' ? MAX_RECENT_CANDIDATES : MAX_CANDIDATES,
     kind === 'daily',
   );
-  const findings = kind === 'daily'
+  const extracted = kind === 'daily'
     ? await extractRecentFindings(env, targetDate, from, to, candidates)
     : await extractBatch(env, kind, targetDate, from, to, candidates);
+  const findings = kind === 'daily'
+    ? extracted
+    : await withoutNextDayEvents(env, targetDate, extracted, candidates);
   const persisted = await persistFindings(env, findings, candidates);
   // Visible in automated_research_runs and on /progress: an empty result from
   // sources that report consequences is a gap to check, not a quiet day.
-  const reports = findings.length ? 0 : consequenceReports(candidates).length;
+  const reports = extracted.length ? 0 : consequenceReports(candidates).length;
   const warning = reports ? `No findings although ${reports} source(s) report local consequences` : null;
   return { candidates, findings, warning, ...persisted };
 }

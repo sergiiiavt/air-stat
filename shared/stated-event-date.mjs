@@ -10,9 +10,9 @@ const MONTHS = ['січня', 'лютого', 'березня', 'квітня', 
 const MONTH = `(${MONTHS.join('|')})(?!\\p{L})`;
 /** Any calendar date. A date followed by a clock time is the byline. "2 та 3 грудня" names two. */
 const STATED = new RegExp(String.raw`(?<![\d.])(?:(\d{1,2}) ?(?:та|і|й|-|–) ?)?(\d{1,2}) ${MONTH}(?!,? \d{1,2}:\d{2})`, 'giu');
-/** "У ніч на середу, 30 вересня", "Увечері 13 жовтня", "Впродовж доби 11 листопада". */
-const STRIKE_TIME = 'ніч (?:на|проти)|вночі|уночі|вранці|зранку|увечері|ввечері|вдень|удень|впродовж|протягом';
-const STRIKE_DATE = new RegExp(String.raw`(?<!\p{L})(?:${STRIKE_TIME})(?: \p{L}+,?)? \d{1,2} ${MONTH}`, 'iu');
+/** "У ніч на середу, 30 вересня", "Впродовж доби 11 листопада", "Внаслідок атаки на Київ 23 грудня". */
+const STRIKE_TIME = 'ніч (?:на|проти)|вночі|уночі|вранці|зранку|увечері|ввечері|вдень|удень|впродовж|протягом|атак[аиуі]|удар(?:у|ом|и|ів)?|обстріл(?:у|ом|и|ів)?';
+const STRIKE_DATE = new RegExp(String.raw`(?<!\p{L})(?:${STRIKE_TIME})(?: \p{L}+,?){0,3} \d{1,2} ${MONTH}`, 'iu');
 
 /** The year that puts a day and month closest to the reference date. */
 function nearestDate(day, month, reference) {
