@@ -8,6 +8,8 @@
 // casualties. (Production 21 Nov 2026: headline-only findings produced six
 // city-level duplicates, one of them a misdated 19 Nov embassy report.)
 
+import { statesDeaths, statesInjuries } from './stated-toll.mjs';
+
 export function isHeadlineOnlyFinding(finding, candidates) {
   const indexes = Array.isArray(finding?.sourceIndexes) ? finding.sourceIndexes : [];
   if (!indexes.length) return false;
@@ -48,4 +50,36 @@ export function summarizeInvalidFindings(reasons) {
   const counts = new Map();
   for (const reason of reasons) counts.set(reason, (counts.get(reason) ?? 0) + 1);
   return [...counts.entries()].map(([reason, count]) => `${reason}×${count}`).join(', ');
+}
+
+// Tolls rise while rescue work continues, so the first reported number must be
+// replaceable (22 Nov 2026 stayed at 2 deaths while the official count reached
+// 14). A higher number is accepted only when a supporting article states it
+// next to the matching word; the model alone cannot raise a public death toll.
+export function supportsHigherToll(current, next, texts) {
+  const killed = Number(next.killed);
+  const injured = Number(next.injured);
+  if (next.killed === null || next.injured === null) return false;
+  if (killed < current.killed || injured < current.injured) return false;
+  if (killed === current.killed && injured === current.injured) return false;
+  return (killed === current.killed || texts.some((text) => statesDeaths(text, killed)))
+    && (injured === current.injured || texts.some((text) => statesInjuries(text, injured)));
+}
+
+const LOCAL_AREAS = [
+  /(?:дарницьк|деснянськ|дніпровськ|голосіївськ|оболонськ)\p{L}*\s+район/iu,
+  /(?:печерськ|подільськ|шевченківськ|солом['’ʼ]?янськ|святошинськ)\p{L}*\s+район/iu,
+  /(?:білоцерківськ|бориспільськ|броварськ|бучанськ)\p{L}*\s+район/iu,
+  /(?:фастівськ|обухівськ|вишгородськ)\p{L}*\s+район/iu,
+];
+const CONSEQUENCE = /(?:уламк|влуч|пошкод|зруйн|пожеж|загорян|загин|поран|постражд)/iu;
+
+/**
+ * Sources that name a district or raion and a consequence in one sentence. An
+ * empty extraction from them is suspicious rather than evidence of a quiet day.
+ */
+export function consequenceReports(candidates) {
+  return candidates.filter((candidate) => candidate.discoveryOnly !== true
+    && `${candidate.title}\n${candidate.text}`.split(/(?<=[.!?])\s+|\n+/u)
+      .some((sentence) => LOCAL_AREAS.some((area) => area.test(sentence)) && CONSEQUENCE.test(sentence)));
 }

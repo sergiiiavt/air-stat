@@ -23,6 +23,24 @@ assert.match(pravdaArticleEvidence(htmlText, 'оновлено ' + title), /Де
 assert.equal(pravdaArticleEvidence(title + ' У Києві пошкоджено будинок. Головне сьогодні Раніше інша атака',title),
   title + ' У Києві пошкоджено будинок.');
 
+// The real page order: browser title, menu (printed twice), headline, article,
+// background about an earlier strike, comments and related stories.
+const menu = 'Українська правда Укр Рос Eng Розділи Новини Колонки Всі новини Подкасти Спецпроєкти Блоги Архів '.repeat(2);
+const body = 'У Дарницькому районі дрон влучив у будинок, загинула одна людина. '.repeat(3).trim();
+const page = (browserTitle) => `${browserTitle} | Українська правда ${menu}${title} Іван Д'яконов — 12 серпня, 10:00 ${body} `
+  + 'Що передувало: 11 серпня в Києві загинули 9 людей. Шановні читачі, просимо дотримуватись Правил Останні новини інше '
+  + 'Подкасти Спецпроєкти Блоги Архів';
+for (const [name, browserTitle, headline] of [
+  ['the same headline', title, title],
+  ['a reworded headline', 'Атака на Київ 12 серпня', 'Атака на Київ 12 серпня'],
+]) {
+  const article = pravdaArticleEvidence(page(browserTitle), headline);
+  assert.match(article, /загинула одна людина/, `The article body must survive with ${name}`);
+  assert.doesNotMatch(article, /Спецпроєкти|Всі новини/, `The site menu must be removed with ${name}`);
+  assert.doesNotMatch(article, /9 людей|Останні новини/, 'Background and related stories belong to other events');
+  assert.ok(article.indexOf('загинула') < 300, 'The body must start within the text limit of a historical search');
+}
+
 const worker = readFileSync(new URL('../worker/automated-research.ts', import.meta.url), 'utf8');
 const audit = readFileSync(new URL('./audit-production-completeness.mjs', import.meta.url), 'utf8');
 const refine = readFileSync(new URL('./refine-completeness-report.mjs', import.meta.url), 'utf8');

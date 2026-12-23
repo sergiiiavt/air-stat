@@ -73,7 +73,7 @@ assertEqual(
 const research = readFileSync(new URL('../worker/automated-research.ts', import.meta.url), 'utf8');
 for (const required of [
   'discoveryOnly: true,',
-  "applyHeadlineOnlyPolicy(result.finding, candidates)",
+  "applyStatedTollPolicy(applyHeadlineOnlyPolicy(result.finding, candidates), candidates)",
   '!DROPPABLE_FINDING_REASONS.has(result.reason)',
   "return { reason: hasIncident ? 'missing-attack-summary' : 'empty-finding' };",
   "return { reason: 'no-valid-source' };",
@@ -141,9 +141,9 @@ if (!statements[1].includes("casualty_status = 'unknown'")) {
 // Historical discovery reads the dated Pravda archive and no longer the
 // latest-news Kyiv City page for old windows.
 for (const required of [
-  ': fetchPravdaKyivLinks(from, addDays(from, 1) < to ? addDays(from, 1) : to, perSourceLimit);',
+  ': fetchPravdaKyivLinks(from, nextDay, perSourceLimit, true);',
   'currentPublicationDay && to >= addDays(kyivDate(), -2)',
-  '[kodaCandidates, pravdaCandidates, kyivCityCandidates, gdeltCandidates, googleCandidates]',
+  '[kodaCandidates, kyivTelegramCandidates, pravdaCandidates, kyivCityCandidates, gdeltCandidates, googleCandidates]',
 ]) {
   if (!research.includes(required)) throw new Error(`automated-research.ts no longer contains ${required}`);
 }

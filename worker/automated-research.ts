@@ -2,10 +2,11 @@ import { canonicalAreaName } from '../shared/area-identity.mjs';
 import { pravdaArticleEvidence } from '../shared/article-evidence.mjs';
 import {
   automatedIncidentExternalId,
-  incidentEvidenceMatchKey,
   legacyAutomatedIncidentExternalId,
   normalizeIncidentIdentity,
 } from '../shared/research-identity.mjs';
+import { matchingIncident } from '../shared/incident-consolidation.mjs';
+import { namesSensitiveLocation } from '../shared/location-safety.mjs';
 import { selectNextRecentScanDate } from '../shared/recent-scan-scheduler.mjs';
 
 type Scope = 'kyiv-city' | 'kyiv-oblast';
@@ -24,8 +25,10 @@ export interface AutomatedResearchEnv {
 }
 import { oldestTelegramPostNumber, parseTelegramFeed } from '../shared/telegram-feed.mjs';
 import {
-  applyHeadlineOnlyPolicy, DROPPABLE_FINDING_REASONS, summarizeInvalidFindings,
+  applyHeadlineOnlyPolicy, consequenceReports, DROPPABLE_FINDING_REASONS, summarizeInvalidFindings,
+  supportsHigherToll,
 } from '../shared/finding-evidence.mjs';
+import { applyStatedTollPolicy } from '../shared/stated-toll.mjs';
 
 interface Candidate {
   url: string;
@@ -79,13 +82,14 @@ const PUBLISHER_TIMEOUT_MS = 8_000;
 const MAX_CANDIDATES = 10;
 const MAX_RECENT_CANDIDATES = 36;
 const RECENT_EXTRACTION_BATCH_SIZE = 6;
+const EMPTY_RETRY_BATCH_SIZE = 2;
 const SOURCE_CANDIDATE_LIMIT = 6;
 const RECENT_SOURCE_CANDIDATE_LIMIT = 18;
 const DEFAULT_CANDIDATE_TEXT_CHARS = 2200;
 const RECENT_CANDIDATE_TEXT_CHARS = 6000;
 export const RECENT_PUBLICATION_DAYS = 7;
 export const RECENT_RESEARCH_INTERVAL_MINUTES = 60;
-export const RECENT_RESEARCH_REVISION = '2026-11-23-incident-label-v7';
+export const RECENT_RESEARCH_REVISION = '2026-12-23-incident-dedup-v8';
 const RECENT_RESEARCH_RETRY_MINUTES = 2;
 const RECENT_RESEARCH_RUNNING_LEASE_MINUTES = 10;
 const PUBLISHER_CONCURRENCY = 4;
@@ -99,6 +103,7 @@ const PRAVDA_NEWS_RSS_ENDPOINT = 'https://www.pravda.com.ua/rss/view_news/';
 const KYIV_OFFICIAL_TELEGRAM_CHANNELS = ['VA_Kyiv', 'vitaliy_klitschko'] as const;
 const TELEGRAM_FEED_ENDPOINT = 'https://t.me/s/';
 const TELEGRAM_MAX_PAGES_PER_CHANNEL = 10;
+const TELEGRAM_HISTORY_DAYS = 9;
 const PUBLIC_GEOCODER_ENDPOINT = 'https://nominatim.openstreetmap.org/search';
 const MAX_PUBLIC_GEOCODES_PER_RUN = 3;
 const PUBLIC_GEOCODER_INTERVAL_MS = 1100;
@@ -269,9 +274,6 @@ type GeneralizedPublicLocation = {
   redacted: true;
 };
 
-const SENSITIVE_LOCATION_PATTERN =
-  /(?:\bbridge\b|міст(?:\s|$)|мост(?:\s|$)|електростан|підстанц|substation|power plant|airport|аеропорт|railway|railroad|залізнич|вокзал|military|військов|air.?defen|\bппо\b|critical infrastructure|критичн\w*\s+інфраструкт)/iu;
-
 function safePublicLocationHint(finding: Finding) {
   if (finding.scope !== 'kyiv-city') return null;
   if (finding.publicLocationSpecificity === 'none') return null;
@@ -284,7 +286,7 @@ function safePublicLocationHint(finding: Finding) {
     .trim();
 
   if (text.length < 3 || text.length > 100) return null;
-  if (SENSITIVE_LOCATION_PATTERN.test(text)) return null;
+  if (namesSensitiveLocation(text)) return null;
 
   return {
     text,
@@ -513,9 +515,16 @@ async function fetchKyivOfficialTelegram(
     }
   }
 
-  return [...unique.values()]
-    .sort((a, b) => String(a.publishedAt).localeCompare(String(b.publishedAt)))
-    .slice(0, limit);
+  const byTime = (a: Candidate, b: Candidate) =>
+    String(a.publishedAt).localeCompare(String(b.publishedAt));
+  const posts = [...unique.values()].sort(byTime);
+  if (posts.length <= limit) return posts;
+  // An all-day attack has more posts than the limit. Taking the earliest would
+  // lose afternoon districts and the final toll, so keep the latest casualty
+  // posts, then posts naming a district and a consequence, then the rest.
+  const tolls = posts.filter((post) => /(загин|загибл|поран|постражд)/iu.test(post.text)).slice(-4);
+  const chosen = new Set([...tolls, ...consequenceReports(posts), ...posts]);
+  return [...chosen].slice(0, limit).sort(byTime);
 }
 
 async function fetchKyivCityOfficialLinks(
@@ -653,9 +662,11 @@ async function fetchPravdaKyivLinks(
   from: string,
   to: string,
   limit = RECENT_SOURCE_CANDIDATE_LIMIT,
+  eventDayFirst = false,
 ) {
   const dates: string[] = [];
   for (let date = to; date >= from; date = addDays(date, -1)) dates.push(date);
+  if (eventDayFirst) dates.reverse();
 
   const archiveResults = await Promise.allSettled(
     dates.map(async (date) => {
@@ -959,13 +970,18 @@ async function discoverCandidates(
     : Promise.resolve([] as Array<Record<string, unknown>>);
   // Ukrainska Pravda's daily archive is date-indexed with full article bodies,
   // so historical research reads the event day and the following day as well.
+  const nextDay = addDays(from, 1);
   const pravdaPromise = recent
     ? fetchPravdaKyivLinks(from, to, perSourceLimit)
-    : fetchPravdaKyivLinks(from, addDays(from, 1) < to ? addDays(from, 1) : to, perSourceLimit);
+    : fetchPravdaKyivLinks(from, nextDay, perSourceLimit, true);
   // Official Kyiv City channels are date-pageable, so unlike Suspilne and the
   // Kyiv City news page they cover every publication day in the recent window.
-  const kyivTelegramPromise = recent
-    ? fetchKyivOfficialTelegram(from, to, perSourceLimit, maxTextChars)
+  // A date leaves that window after seven days; the feeds still page back that
+  // far, and media articles alone rarely name every district.
+  const telegramReachable = recent || from >= addDays(kyivDate(), -TELEGRAM_HISTORY_DAYS);
+  const telegramTo = recent ? to : nextDay;
+  const kyivTelegramPromise = telegramReachable
+    ? fetchKyivOfficialTelegram(from, telegramTo, perSourceLimit, maxTextChars)
     : Promise.resolve([] as Candidate[]);
 
   const [kodaResult, kyivCityResult, suspilneResult, pravdaResult, gdeltResult, kyivTelegramResult] =
@@ -1089,7 +1105,7 @@ async function discoverCandidates(
   }
 
   return balancedCandidates(
-    [kodaCandidates, pravdaCandidates, kyivCityCandidates, gdeltCandidates, googleCandidates],
+    [kodaCandidates, kyivTelegramCandidates, pravdaCandidates, kyivCityCandidates, gdeltCandidates, googleCandidates],
     maxCandidates,
   );
 }
@@ -1203,6 +1219,8 @@ function extractionPrompt(
     dateRule,
     `Evidence publication window: ${from} through ${to}.`,
     'Only return a finding when at least one supplied source explicitly supports it.',
+    'Only consequences of Russian attacks count. Never return accidents, crashes, crimes, shootings, terrorist acts, or other events that the source does not attribute to a Russian attack.',
+    'The publication date is not the event date. Morning summaries, rescue updates and rising tolls usually describe an earlier strike: use the date of the strike. Never give a nationwide or weekly total as the toll of Kyiv City or Kyiv Oblast.',
     'For threatTypes, ALWAYS include ballistic when a supplied article confirms a ballistic missile was fired, intercepted, or struck Kyiv. In a combined UAV-and-ballistic attack, return BOTH ballistic and uav (combined may be included as well). Generic missile, red alert, or ballistic THREAT/WARNING without actual launch or strike evidence is NOT a confirmed ballistic attack. Do not hallucinate weapon types.',
     'Do not infer casualties, damage, weapon/interception counts, or no-impact from silence.',
     'If an attack is supported but attack-wide casualties are not explicitly stated, use attackCasualtyStatus=unknown and null/null.',
@@ -1417,7 +1435,36 @@ async function extractFindings(
     );
   }
   return results.flatMap((result) =>
-    'finding' in result ? [applyHeadlineOnlyPolicy(result.finding, candidates)] : []);
+    'finding' in result
+      ? [applyStatedTollPolicy(applyHeadlineOnlyPolicy(result.finding, candidates), candidates)] : []);
+}
+
+/**
+ * Reads a batch and, when the model returns nothing although its articles name
+ * a district and a consequence, reads it again in pairs. From 2 Dec 2026
+ * extractions returned empty lists even for days with confirmed strikes; the
+ * cause inside the model is not known, so the run also records a warning.
+ */
+async function extractBatch(
+  env: AutomatedResearchEnv,
+  kind: 'backfill' | 'daily',
+  targetDate: string,
+  from: string,
+  to: string,
+  candidates: Candidate[],
+) {
+  const findings = await extractFindings(env, kind, targetDate, from, to, candidates);
+  if (findings.length || candidates.length <= EMPTY_RETRY_BATCH_SIZE) return findings;
+  const reports = consequenceReports(candidates);
+  for (let offset = 0; offset < reports.length; offset += EMPTY_RETRY_BATCH_SIZE) {
+    const pair = reports.slice(offset, offset + EMPTY_RETRY_BATCH_SIZE);
+    const extracted = await extractFindings(env, kind, targetDate, from, to, pair);
+    findings.push(...extracted.map((finding) => ({
+      ...finding,
+      sourceIndexes: finding.sourceIndexes.map((index) => candidates.indexOf(pair[index])),
+    })));
+  }
+  return findings;
 }
 
 async function extractRecentFindings(
@@ -1430,7 +1477,7 @@ async function extractRecentFindings(
   const findings: Finding[] = [];
   for (let offset = 0; offset < candidates.length; offset += RECENT_EXTRACTION_BATCH_SIZE) {
     const batch = candidates.slice(offset, offset + RECENT_EXTRACTION_BATCH_SIZE);
-    const extracted = await extractFindings(env, 'daily', targetDate, from, to, batch);
+    const extracted = await extractBatch(env, 'daily', targetDate, from, to, batch);
     findings.push(...extracted.map((finding) => ({
       ...finding,
       sourceIndexes: finding.sourceIndexes.map((index) => index + offset),
@@ -1520,40 +1567,54 @@ type ExistingAutomatedIncident = {
   damage_json: string;
 };
 
-async function findEvidenceMatchedIncident(
-  env: AutomatedResearchEnv,
-  finding: Finding,
-  areaName: string,
-  sourceItemIds: number[],
-): Promise<ExistingAutomatedIncident | null> {
-  const uniqueSourceIds = [...new Set(sourceItemIds)];
-  if (!uniqueSourceIds.length) return null;
-
-  const placeholders = uniqueSourceIds.map(() => '?').join(', ');
-  const matches = await env.DB.prepare(
-    `SELECT DISTINCT
-       i.id, i.external_id, i.verification, i.confidence, i.current_summary, i.damage_json
+/** Automated rows of the same date and scope, in the shape the shared matcher compares. */
+async function storedIncidents(env: AutomatedResearchEnv, eventDate: string, scope: Scope) {
+  const rows = await env.DB.prepare(
+    `SELECT i.id, i.external_id, i.verification, i.confidence, i.current_summary, i.damage_json,
+            i.admin_area, u.killed, u.injured,
+            (SELECT json_group_array(DISTINCT si.url)
+             FROM incident_sources s JOIN source_items si ON si.id = s.source_item_id
+             WHERE s.incident_id = i.id) AS urls_json
      FROM incidents i
-     JOIN incident_sources s ON s.incident_id = i.id
-     WHERE i.incident_date = ?
-       AND i.scope = ?
-       AND i.admin_area = ?
-       AND i.external_id LIKE 'auto-incident-%'
-       AND COALESCE(i.research_impact_kind, i.impact_kind) = ?
-       AND s.source_item_id IN (${placeholders})
-     ORDER BY i.id
-     LIMIT 2`,
-  ).bind(
-    finding.eventDate,
-    finding.scope,
-    areaName,
-    finding.impactType,
-    ...uniqueSourceIds,
-  ).all<ExistingAutomatedIncident>();
+     LEFT JOIN incident_updates u ON u.incident_id = i.id AND u.is_current = 1
+     WHERE i.incident_date = ? AND i.scope = ? AND i.external_id LIKE 'auto-incident-%'
+     ORDER BY i.id`,
+  ).bind(eventDate, scope).all<ExistingAutomatedIncident & {
+    admin_area: string; killed: number | null; injured: number | null; urls_json: string;
+  }>();
+  return rows.results.map((row) => ({
+    row: row as ExistingAutomatedIncident,
+    id: String(row.external_id),
+    district: row.admin_area,
+    summary: row.current_summary,
+    killed: Number(row.killed ?? 0),
+    injured: Number(row.injured ?? 0),
+    casualtiesKnown: row.killed !== null && row.injured !== null,
+    sources: JSON.parse(row.urls_json || '[]') as string[],
+  }));
+}
 
-  // A shared article may describe several physical sites in the same area.
-  // Reuse an existing row only if there is exactly one possible match.
-  return matches.results.length === 1 ? matches.results[0] : null;
+/**
+ * The same articles already support an attack on one of the two previous days.
+ * Their toll belongs to that day; booking it again would count people twice.
+ */
+async function tollReportedForEarlierDay(
+  env: AutomatedResearchEnv,
+  eventDate: string,
+  scope: Scope,
+  urls: string[],
+) {
+  if (!urls.length) return false;
+  const row = await env.DB.prepare(
+    `SELECT a.id
+     FROM attacks a
+     JOIN attack_sources x ON x.attack_id = a.id
+     JOIN source_items si ON si.id = x.source_item_id
+     WHERE a.scope = ? AND a.attack_date BETWEEN ? AND ?
+       AND si.url IN (${urls.map(() => '?').join(', ')})
+     LIMIT 1`,
+  ).bind(scope, addDays(eventDate, -2), addDays(eventDate, -1), ...urls).first<{ id: number }>();
+  return row !== null;
 }
 
 async function persistFindings(
@@ -1592,6 +1653,15 @@ async function persistFindings(
     )[0];
 
     const allIndexes = [...new Set(group.flatMap((finding) => finding.sourceIndexes))];
+    const highestToll = group
+      .filter((finding) => finding.attackCasualtyStatus !== 'unknown' && finding.verification !== 'provisional'
+        && finding.confidence === 'high')
+      .sort((a, b) => (b.attackKilled ?? 0) - (a.attackKilled ?? 0) || (b.attackInjured ?? 0) - (a.attackInjured ?? 0))[0];
+    if ((best.attackKilled ?? 0) + (best.attackInjured ?? 0) > 0 && await tollReportedForEarlierDay(
+      env, eventDate, scope, best.sourceIndexes.map((index) => candidates[index].url),
+    )) {
+      Object.assign(best, { attackKilled: null, attackInjured: null, attackCasualtyStatus: 'unknown' });
+    }
     // Union independently evidenced weapon types from the same event-date group.
     // Selecting only the highest-ranked finding previously discarded ballistic
     // information from additional sources in combined attacks.
@@ -1666,12 +1736,23 @@ async function persistFindings(
     const casualtyUpgrade =
       current.casualty_status === 'unknown' &&
       best.attackCasualtyStatus !== 'unknown';
+    const risenToll = current.casualty_status !== 'unknown' && highestToll
+      && supportsHigherToll(
+        { killed: Number(current.killed), injured: Number(current.injured) },
+        { killed: highestToll.attackKilled, injured: highestToll.attackInjured },
+        highestToll.sourceIndexes.filter((index) => !candidates[index].discoveryOnly)
+          .map((index) => `${candidates[index].title}\n${candidates[index].text}`),
+      )
+      && !await tollReportedForEarlierDay(
+        env, eventDate, scope, highestToll.sourceIndexes.map((index) => candidates[index].url),
+      ) ? highestToll : null;
+    const toll = risenToll ?? (casualtyUpgrade ? best : null);
     const evidenceUpgrade =
       hasOfficial &&
       rankVerification(best.verification) >= rankVerification(current.verification) &&
       rankConfidence(best.confidence) >= rankConfidence(current.confidence);
 
-    if (casualtyUpgrade || evidenceUpgrade || typeUpgrade) {
+    if (toll || evidenceUpgrade || typeUpgrade) {
       await env.DB.prepare(
         `UPDATE attacks SET
            threat_types_json = ?,
@@ -1688,28 +1769,14 @@ async function persistFindings(
         evidenceUpgrade ? best.attackSummary : current.summary,
         evidenceUpgrade ? best.verification : current.verification,
         evidenceUpgrade ? best.confidence : current.confidence,
-        casualtyUpgrade ? best.attackKilled ?? 0 : current.killed,
-        casualtyUpgrade ? best.attackInjured ?? 0 : current.injured,
-        casualtyUpgrade ? best.attackCasualtyStatus : current.casualty_status,
+        toll ? toll.attackKilled ?? 0 : current.killed,
+        toll ? toll.attackInjured ?? 0 : current.injured,
+        toll ? toll.attackCasualtyStatus : current.casualty_status,
         current.id,
       ).run();
       attackWrites += 1;
     }
     attackExternalByGroup.set(groupKey, current.external_id);
-  }
-
-  const evidenceMatchCounts = new Map<string, number>();
-  for (const finding of findings) {
-    if (!finding.hasIncident) continue;
-    const area = normalizeArea(finding.scope, finding.areaName);
-    const key = incidentEvidenceMatchKey(
-      finding.eventDate,
-      finding.scope,
-      area.name,
-      finding.impactType,
-      finding.sourceIndexes,
-    );
-    evidenceMatchCounts.set(key, (evidenceMatchCounts.get(key) ?? 0) + 1);
   }
 
   for (const finding of findings) {
@@ -1736,25 +1803,19 @@ async function persistFindings(
        LIMIT 1`,
     ).bind(externalId).first<ExistingAutomatedIncident>();
 
-    // Model-generated incidentKey wording can vary between otherwise identical
-    // scans. Reuse an evidence-matched row only when that evidence signature
-    // supports exactly one finding in this extraction. If one article supports
-    // two same-area/same-impact physical incidents, the match is ambiguous and
-    // their stable incidentKey identities must remain separate.
-    const evidenceKey = incidentEvidenceMatchKey(
-      finding.eventDate,
-      finding.scope,
-      area.name,
-      finding.impactType,
-      finding.sourceIndexes,
-    );
-    if (!current && evidenceMatchCounts.get(evidenceKey) === 1) {
-      current = await findEvidenceMatchedIncident(
-        env,
-        finding,
-        area.name,
-        sourceItemIds,
-      );
+    // Model-generated incidentKey wording varies between otherwise identical
+    // scans, so a new key alone is not a new incident. The shared matcher
+    // recognises the same object from a common source; the API applies the same
+    // rule to rows stored before it existed.
+    if (!current) {
+      current = matchingIncident({
+        district: area.name,
+        summary: finding.incidentSummary,
+        killed: finding.incidentKilled ?? 0,
+        injured: finding.incidentInjured ?? 0,
+        casualtiesKnown: finding.incidentCasualtyStatus !== 'unknown',
+        sources: finding.sourceIndexes.map((index) => candidates[index].url),
+      }, await storedIncidents(env, finding.eventDate, finding.scope))?.row ?? null;
     }
 
     // Before stable per-incident keys existed, automation collapsed every
@@ -2043,9 +2104,13 @@ async function researchWindow(
   );
   const findings = kind === 'daily'
     ? await extractRecentFindings(env, targetDate, from, to, candidates)
-    : await extractFindings(env, kind, targetDate, from, to, candidates);
+    : await extractBatch(env, kind, targetDate, from, to, candidates);
   const persisted = await persistFindings(env, findings, candidates);
-  return { candidates, findings, ...persisted };
+  // Visible in automated_research_runs and on /progress: an empty result from
+  // sources that report consequences is a gap to check, not a quiet day.
+  const reports = findings.length ? 0 : consequenceReports(candidates).length;
+  const warning = reports ? `No findings although ${reports} source(s) report local consequences` : null;
+  return { candidates, findings, warning, ...persisted };
 }
 
 // Migration 0020 seeds the earlier years; this incremental step advances the
@@ -2229,12 +2294,15 @@ export async function refreshNativeResearchStatus(env: AutomatedResearchEnv) {
       }
     : null;
 
+  let health: 'complete' | 'stalled' | 'active' = stale ? 'stalled' : 'active';
+  if (unfinished === 0) health = 'complete';
   const payload = {
     campaign: CAMPAIGN,
     mode: 'cloudflare-native-event-date',
     stateVersion: 4,
     pipelineStatus: fullyComplete ? 'complete' : 'ready',
-    health: fullyComplete ? 'complete' : (stale || unfinished === 0) ? 'stalled' : 'active',
+    // Dates parked for review do not mean collection stopped (shared/campaign-health.mjs).
+    health,
     stale,
     leaseHours: LEASE_MINUTES / 60,
     from: CAMPAIGN_FROM,
@@ -2315,7 +2383,7 @@ export async function runNativeBackfill(env: AutomatedResearchEnv) {
        WHERE event_date = ?`,
     ).bind(
       evidenceGap ? 'needs_review' : 'done',
-      evidenceGap ? 'No relevant historical source candidates discovered' : null,
+      evidenceGap ? 'No relevant historical source candidates discovered' : result.warning,
       outcome,
       result.findings.length,
       targetDate,
@@ -2327,7 +2395,7 @@ export async function runNativeBackfill(env: AutomatedResearchEnv) {
       attacks: result.attackWrites,
       incidents: result.incidentWrites,
       ambiguous: result.ambiguous,
-    });
+    }, result.warning);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const transientDiscoveryFailure =
@@ -2457,7 +2525,7 @@ export async function runNativeDailyResearch(env: AutomatedResearchEnv) {
       attacks: result.attackWrites,
       incidents: result.incidentWrites,
       ambiguous: result.ambiguous,
-    });
+    }, result.warning);
     await ingestionStateSet(env, 'automated_daily_last_date', publicationDate);
     await ingestionStateSet(env, 'automated_recent_last_success', new Date().toISOString());
     await ingestionStateSet(env, 'automated_recent_revision', RECENT_RESEARCH_REVISION);
